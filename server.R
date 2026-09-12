@@ -5,19 +5,20 @@ library(glue)
 library(gt)
 library(reactable)
 
-fake_banding_data <- open_dataset(
-  "test_data/banding_data/samples"
-)
-
-fake_session_data <- open_dataset("test_data/session_data") |>
-  arrange(session_start_time)
-
 server <- function(input, output, session) {
+  #fetch session data from storage
   session_data_reader <- fetch_session_data(session = session)
 
   session_data_reactive <- reactive({
     session_data_reader() |>
       arrange(desc(session_start_time))
+  })
+
+  #fetch banding data from storage
+  banding_data_reader <- fetch_banding_data(session = session)
+
+  banding_data_reactive <- reactive({
+    banding_data_reader()
   })
 
   #set active session to NA
@@ -122,9 +123,7 @@ server <- function(input, output, session) {
   })
 
   output$banding_data_tbl <- renderReactable({
-    req(active_session())
-
-    fake_banding_data |>
+    banding_data_reactive() |>
       collect() |>
       filter(session_id == active_session()) |>
       reactable()
