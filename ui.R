@@ -135,7 +135,7 @@ ui <- page_navbar(
             selectInput(
               inputId = "status",
               label = "Status",
-              choices = c(NA, "300")
+              choices = c(300, 400)
             )
           )
         ),
@@ -180,7 +180,11 @@ ui <- page_navbar(
               label = "Notes"
             )
           )
-        )
+        ),
+        nav_panel(actionButton(
+          inputId = "save_banding_data",
+          label = "Save banding data"
+        ))
       )
     ),
     nav_spacer(),

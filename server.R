@@ -122,6 +122,51 @@ server <- function(input, output, session) {
     glue("Session {active_session()}")
   })
 
+  banding_data_entry <- reactive({
+    req(active_session())
+
+    tibble(
+      session_id = active_session(),
+      net_id = input$net_id,
+      time = ymd_hms(input$time),
+      bander = input$bander,
+      code = input$code,
+      band_number = input$band_number,
+      species_code = input$species_code,
+      hp_age = input$hp_age,
+      wrp_age = input$wrp_age,
+      molt_location_1 = input$molt_location_1,
+      molt_location_2 = input$molt_location_2,
+      molt_location_3 = input$molt_location_3,
+      molt_location_4 = input$molt_location_4,
+      sex = input$sex,
+      skull = input$skull,
+      bp = input$bp,
+      cp = input$cp,
+      fat = input$fat,
+      b_molt = input$b_molt,
+      ff_molt = input$ff_molt,
+      molt_score = input$molt_score,
+      wing_chord = input$wing_chord,
+      tarsus = input$tarsus,
+      weight = input$weight,
+      status = input$status,
+      recapture_year = as.integer(input$recapture_year),
+      recapture_month = input$recapture_month,
+      recapture_time = ymd_hms(input$recapture_time),
+      recapture_location = input$recapture_location,
+      recapture_net = input$recapture_net,
+      notes = input$notes
+    )
+  })
+
+  observeEvent(input$save_banding_data, {
+    write_parquet(
+      banding_data_entry(),
+      glue("test_data/banding_data/{active_session()}.parquet")
+    )
+  })
+
   output$banding_data_tbl <- renderReactable({
     banding_data_reactive() |>
       collect() |>
