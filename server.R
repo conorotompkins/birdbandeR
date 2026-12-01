@@ -5,19 +5,20 @@ library(glue)
 library(gt)
 library(reactable)
 
-fake_banding_data <- open_dataset(
-  "test_data/banding_data/samples"
-)
-
-fake_session_data <- open_dataset("test_data/session_data") |>
-  arrange(session_start_time)
-
 server <- function(input, output, session) {
+  #fetch session data from storage
   session_data_reader <- fetch_session_data(session = session)
 
   session_data_reactive <- reactive({
     session_data_reader() |>
       arrange(desc(session_start_time))
+  })
+
+  #fetch banding data from storage
+  banding_data_reader <- fetch_banding_data(session = session)
+
+  banding_data_reactive <- reactive({
+    banding_data_reader()
   })
 
   #set active session to NA
@@ -121,10 +122,53 @@ server <- function(input, output, session) {
     glue("Session {active_session()}")
   })
 
-  output$banding_data_tbl <- renderReactable({
+  banding_data_entry <- reactive({
     req(active_session())
 
-    fake_banding_data |>
+    tibble(
+      session_id = active_session(),
+      net_id = input$net_id,
+      time = ymd_hms(input$time),
+      bander = input$bander,
+      code = input$code,
+      band_number = input$band_number,
+      species_code = input$species_code,
+      hp_age = input$hp_age,
+      wrp_age = input$wrp_age,
+      molt_location_1 = input$molt_location_1,
+      molt_location_2 = input$molt_location_2,
+      molt_location_3 = input$molt_location_3,
+      molt_location_4 = input$molt_location_4,
+      sex = input$sex,
+      skull = input$skull,
+      bp = input$bp,
+      cp = input$cp,
+      fat = input$fat,
+      b_molt = input$b_molt,
+      ff_molt = input$ff_molt,
+      molt_score = input$molt_score,
+      wing_chord = input$wing_chord,
+      tarsus = input$tarsus,
+      weight = input$weight,
+      status = input$status,
+      recapture_year = as.integer(input$recapture_year),
+      recapture_month = input$recapture_month,
+      recapture_time = ymd_hms(input$recapture_time),
+      recapture_location = input$recapture_location,
+      recapture_net = input$recapture_net,
+      notes = input$notes
+    )
+  })
+
+  observeEvent(input$save_banding_data, {
+    write_parquet(
+      banding_data_entry(),
+      glue("test_data/banding_data/{active_session()}.parquet")
+    )
+  })
+
+  output$banding_data_tbl <- renderReactable({
+    banding_data_reactive() |>
       collect() |>
       filter(session_id == active_session()) |>
       reactable()

@@ -135,7 +135,7 @@ ui <- page_navbar(
             selectInput(
               inputId = "status",
               label = "Status",
-              choices = c(NA, "300")
+              choices = c(300, 400)
             )
           )
         ),
@@ -180,15 +180,14 @@ ui <- page_navbar(
               label = "Notes"
             )
           )
-        )
-        # footer = card_footer(
-        #   actionButton("select_page_1", "Previous"),
-        #   actionButton("select_page_2", "Next")
-        # )
+        ),
+        nav_panel(actionButton(
+          inputId = "save_banding_data",
+          label = "Save banding data"
+        ))
       )
     ),
     nav_spacer(),
-    #nav_item(textOutput("current_tab")),
     nav_item(
       actionButton(inputId = "open_session_creator", label = "Create session")
     ),
