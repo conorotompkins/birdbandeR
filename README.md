@@ -1,6 +1,10 @@
 # birdbandeR
 A repo for maintaining a front-end data entry and validation system for bird banding. The front-end is diagnostic to the back-end. The back-end could run locally or in the cloud, and could be file-based or a SQL database. The front-end is parametrized to allow it to be adopted by any bird banding operation.
 
+## Architecture
+
+See [design/architecture.md](design/architecture.md) for the system architecture, constraints, and open decisions (including back-end sync, tracked in https://github.com/conorotompkins/birdbandeR/issues/55).
+
 ## Workflow:
 
 ### Define Banding Operation
