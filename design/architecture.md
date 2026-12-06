@@ -5,7 +5,7 @@ Status: draft. Items marked **OPEN** are undecided.
 This document has two parts:
 
 - **Part 1: Package architecture.** The `birdbandeR` R package, which any bird banding operation can adopt and point at its own storage.
-- **Part 2: Bird Lab deployment.** The specific app and back-end being built for Bird Lab, which is the first consumer of the package.
+- **Part 2: Bird Lab deployment.** The specific app and backend being built for Bird Lab, which is the first consumer of the package.
 
 Decisions are prefixed `P` (package) or `B` (Bird Lab).
 
@@ -13,7 +13,7 @@ Decisions are prefixed `P` (package) or `B` (Bird Lab).
 
 birdbandeR is a Shiny front-end for entering bird banding data in the field. Banders create a session (name, start time, location, nets) and then enter one banding record per bird through a multi-page form. Reporting and analysis are out of scope and handled by a separate reporting app, except for generating a summary of the session after it is complete.
 
-The front-end is agnostic to the back-end, and is parametrized so that any banding operation can adopt it (see the README). The Bird Lab app and back-end are developed in parallel, as the reference deployment.
+The front-end is agnostic to the backend (the storage system), and is parametrized so that any banding operation can adopt it (see the README). The Bird Lab app and backend are developed in parallel, as the reference deployment.
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
     I --> PQ[Parquet: local / S3]
     I --> DB[DBI: SQLite / DuckDB / Postgres]
     I --> API[REST API adapter]
-    I --> OT[Other: custom backends]
+    I --> OT[Other: custom storage adapters]
   end
   subgraph BL[Bird Lab deployment]
     APP[Bird Lab app: config + run_app] --> UI
@@ -53,23 +53,38 @@ flowchart LR
 | Concurrency | One user enters data for a given session. Real-time multi-user conflict handling is not required. |
 | Connectivity | Occasional disconnections must not lose data. Extended offline work is not required. |
 
+## Assumptions
+
+| Assumption | Implication |
+|---|---|
+| The user has an internet connection when they start a session. | The app is served over the network, so without a connection it cannot be loaded at all. There is no offline start-up. |
+
+Consequences of the connectivity assumption:
+
+- The browser cache (P3) only has to survive disconnections that happen after the app has loaded. It is not an offline-first store and does not need to serve the app itself (no service worker or installable PWA required).
+- Starting a new session, loading existing sessions, and the first read from storage can assume the backend is reachable.
+- Extended offline work remains out of scope (see Package constraints).
+
 ## Package responsibilities
 
 | In the package | Not in the package |
 |---|---|
 | Shiny UI and server modules | Hosting and deployment |
 | Validation from configuration | Authentication (each operation supplies its own) |
-| Storage interface and built-in backends | Operation-specific schemas, roles, and infrastructure |
-| Contract tests for backends | Reporting |
+| Storage interface and built-in storage adapters | Operation-specific schemas, roles, and infrastructure |
+| Contract tests for storage adapters | Reporting |
 
 ## Decisions
 
 ### P1. Storage interface
 
-**Status:** proposed, details **OPEN**
+**Status:** **CONFIRFMED**
 
-The package talks to storage only through a small interface, so records can be stored in a variety of systems. A backend is an object that implements a few functions:
+Terminology: the *backend* is the storage system itself (Postgres, Parquet files, and so on), which knows nothing about birdbandeR. A *storage adapter* is the set of R functions that interface with one backend. The app never reads or writes a backend directly; it calls the storage interface, and the adapter translates those calls for its backend (for example, Postgres via DBI).
 
+The storage interface is five functions that every storage adapter implements:
+
+- `check_schema(config)`
 - `list_sessions()`
 - `upsert_session(session)`
 - `list_records(session_id)`
@@ -77,27 +92,31 @@ The package talks to storage only through a small interface, so records can be s
 
 Contract:
 
+- The backend schema must match the declared config (see P4). `check_schema(config)` compares the fields the config declares (core columns plus configured measurements, with types and required or optional) against the backend. It returns the list of mismatches (missing fields, wrong types), and the app calls it at startup and refuses to start if there are any. It never changes the backend.
+- Reads and writes cover exactly the fields the config declares. How they are laid out in the backend is up to the storage adapter.
 - Records and sessions are identified by UUID (see P2).
 - `upsert_*` is idempotent: writing the same UUID twice results in one row.
 - Reads return a tibble.
-- Credentials are supplied through the backend's configuration, from environment variables or the host's secret store, never stored in the package.
+- Credentials are supplied through the storage adapter's configuration, from environment variables or the host's secret store, never stored in the package.
 
-Implementation options for the interface: S3 generics dispatching on a backend class (lightest), or S7 / R6.
+Implementation options for the interface: S3 generics dispatching on a storage adapter class (lightest), or S7 / R6.
 
-Built-in backends, in order:
+Built-in storage adapters, in order:
 
 1. **Parquet** (local path or S3, via arrow). This is the current behavior.
 2. **DBI**, covering SQLite, DuckDB, and Postgres with one implementation using `INSERT ... ON CONFLICT DO UPDATE`.
 
 Other systems (REST API, Google Sheets, pins, and so on) can be added by implementing the same functions.
 
-A single shared contract test suite (testthat) runs against every backend. It covers upserting twice without duplicates, listing by session, and round-tripping column types. Adopters who write their own backend can run it to check their work.
+Built-in adapters may also provide an optional helper that creates the backend structure from the config (for example `create_tables(config)` for DBI). It is a convenience only. An operation with its own schema, such as Bird Lab, can ignore it and rely on `check_schema()`.
 
-Refresh: the interface should let the app trigger a refresh after its own saves. Polling (`reactiveFileReader()` today) is optional and backend-specific.
+A single shared contract test suite (testthat) runs against every storage adapter, using a config. It covers upserting twice without duplicates, listing by session, round-tripping column types, round-tripping every field the config declares, and `check_schema()` reporting a missing or mistyped field. Adopters who write their own storage adapter can run it to check their work.
+
+Refresh: the interface should let the app trigger a refresh after its own saves. Polling (`reactiveFileReader()` today) is optional and specific to the storage adapter.
 
 ### P2. Record identity and idempotent writes
 
-**Status:** proposed
+**Status:** **CONFIRFMED**
 
 - `session_id` and banding record IDs are UUIDs. The session name becomes a display field.
 - Writes are upserts keyed on UUID, so retrying after a disconnect cannot create duplicates.
@@ -116,27 +135,55 @@ A Shiny server restart or websocket drop loses all server-side state (`reactiveV
 
 This does not require a full sync engine. Candidates: shinyStorePlus, or a small custom IndexedDB queue.
 
-The cache talks to the Shiny server, which calls the storage interface. Its design is therefore independent of which backend an operation uses.
+The cache talks to the Shiny server, which calls the storage interface. Its design is therefore independent of which backend an operation uses (and of its storage adapter).
 
 ### P4. Configurable schema versus storage
 
-**Status:** **OPEN**
+**Status:** decided in principle, details **OPEN**
 
-Fields and validation rules are configurable per operation, but SQL backends need fixed columns. Options:
+The schema has two layers:
 
-- A core set of required columns plus a JSON column for operation-specific fields.
-- Generate table definitions from the configuration.
-- Fix the schema in v1 and make it configurable later.
+- **Core columns**, fixed by the package and present for every operation (for example `session_id`, record ID, band number, species name, created and updated timestamps). Storage adapters can rely on these existing, and the reporting app can rely on them across operations.
+- **Configurable measurements**, defined per operation in the config (P6). Each operation chooses which measurements it collects, with their types and validation rules.
 
-This affects every backend and should be decided early.
+The package is designed around a configuration object for the measurements, not a hard-coded schema. Bird Lab is the reference customer, so the first configuration is Bird Lab's measurements. Supporting other operations' measurements beyond Bird Lab is planned for after v1.
+
+**Contract between the config and the backend:** the contract is logical, not physical. The YAML config is the single source of truth for which fields exist and their types. The person who sets up a backend is responsible for making its schema match the config. The package does not own table definitions or migrations. It enforces the match with `check_schema(config)` (see P1), which runs at startup and fails fast on a mismatch.
+
+How the measurements are laid out in a backend is each storage adapter's choice, as long as every declared field round-trips. Examples: a JSON column, one column per measurement, or a long-format measurements table. When the config changes (a new measurement or a new `config_version`), the backend must be migrated by whoever runs it, and `check_schema()` reports the drift.
+
+**OPEN:**
+
+- The exact list of core columns, and which of them the config may relabel or make optional.
+- The mapping from config field types to expected backend types (for example `numeric`, `text`, `datetime` in UTC), which `check_schema()` needs.
+- Whether the package gives any migration support, or only the optional `create_tables(config)` helper in built-in adapters.
+- Whether the reporting app needs a stable physical layout across operations. If so, that is a Part 2 concern, not the package's.
 
 ### P5. Package structure
 
-**Status:** proposed
+**Status:** **CONFIRMED**
 
-- Export Shiny modules (UI and server) and a `run_app(backend, config)` entry point.
+- Export Shiny modules (UI and server) and a `run_app(storage_adapter, config)` entry point.
 - Replace the root `ui.R` and `server.R` with a thin example, or remove them.
 - Replace `fetch_session_data()` and `fetch_banding_data()` with calls through the storage interface.
+
+### P6. Configuration format
+
+**Status:** proposed
+
+- The configuration is a YAML file, read with the `yaml` package into an R list. Adopters could later supply an R list directly.
+- The config is validated against a JSON Schema (for example with `jsonvalidate`) when the app starts. An invalid config fails at startup with a clear message, not during a banding session.
+- A top-level `config_version` field is required, to support later schema evolution.
+- v1 validation rules are declarative and per-field (for example `type`, `required`, `min`, `max`, `choices`). Cross-field rules and embedded R expressions are out of scope for v1.
+- The schema declares each field's type, and string codes (such as species codes) must be quoted, to avoid YAML type coercion (`NO` or `NA` read as booleans or missing values).
+
+- The data entry UI is generated from the config, not hand-built. UI factory functions read each field's definition from the YAML and return the matching Shiny input (for example text, numeric, select, date-time), with that field's validation applied. The pages and field order are also defined in the config.
+
+**OPEN:**
+
+- The config's schema for pages, field order, and conditional visibility, and the list of supported field types.
+- How the factory functions map field types to inputs, and how the generated inputs work on iPad (touch-friendly widgets, time entry instead of free text).
+- How reference data (species, nets, locations) is supplied.
 
 ## Known issues to address before sync
 
@@ -150,7 +197,7 @@ This affects every backend and should be decided early.
 
 # Part 2: Bird Lab deployment
 
-The Bird Lab app and back-end are a separate project that depends on the package. Decisions in this part do not constrain other operations that adopt the package.
+The Bird Lab app and backend are a separate project that depends on the package. Decisions in this part do not constrain other operations that adopt the package.
 
 ## Target state
 
@@ -158,7 +205,7 @@ The Bird Lab app and back-end are a separate project that depends on the package
 flowchart LR
   U[Laptop / iPad browser] -->|HTTPS| P[Reverse proxy / authentication]
   P --> S[Shiny server in a container]
-  S -->|DBI backend, upsert by UUID| D[(Managed Postgres)]
+  S -->|DBI storage adapter, upsert by UUID| D[(Managed Postgres)]
   D --> S
   U -. draft form state, active session, unconfirmed saves .- I[(Browser IndexedDB)]
   D -->|read-only role| R[Reporting app]
@@ -180,7 +227,7 @@ flowchart LR
 
 ### B1. Hosted Shiny app with a central database
 
-**Status:** proposed, pending team confirmation
+**Status:** **CONFIRFMED**
 
 The app runs on a server and writes to a central database. Alternatives considered:
 
@@ -191,11 +238,11 @@ The app runs on a server and writes to a central database. Alternatives consider
 
 **Status:** proposed
 
-- Use the package's DBI backend with `pool` and `RPostgres`.
+- Use the package's DBI storage adapter with `pool` and `RPostgres`.
 - Credentials come from server environment variables only.
 - The reporting app connects with a read-only database role.
 
-**OPEN:** whether the Bird Lab back-end is a database the app connects to directly, or an API in front of one. If it is an API, the app would use a REST backend instead of DBI.
+**OPEN:** whether the Bird Lab backend is a database the app connects to directly, or an API in front of one. If it is an API, the app would use a REST storage adapter instead of DBI.
 
 ### B3. Authentication
 
@@ -218,9 +265,11 @@ Shiny Server Open Source has no built-in authentication, so this choice must be 
 
 ### B5. App hosting platform
 
-**Status:** **OPEN**
+**Status:** **CONFIRFMED**
 
 - Self-hosted container on a cloud VM (Shiny Server Open Source or ShinyProxy). Cheapest, more maintenance.
+
+Considered but rejected:
 - Posit Connect Cloud (Advanced plan). Much higher cost, less maintenance.
 
 ## Cost comparison (B5)
