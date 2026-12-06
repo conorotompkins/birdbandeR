@@ -19,15 +19,24 @@ The front-end is agnostic to the backend (the storage system), and is parametriz
 flowchart LR
   subgraph Package[birdbandeR package]
     UI[Shiny modules + validation config] --> I{{Storage interface}}
-    I --> PQ[Parquet: local / S3]
-    I --> DB[DBI: SQLite / DuckDB / Postgres]
+    I --> PQ[Parquet adapter]
+    I --> DB[DBI adapter]
     I --> API[REST API adapter]
     I --> OT[Other: custom storage adapters]
   end
+  subgraph BE[Backends: storage systems]
+    PQB[(Parquet files: local / S3)]
+    DBB[(SQLite / DuckDB / Postgres)]
+    APIB[REST API service]
+    OTB[(Other storage)]
+  end
+  PQ --> PQB
+  DB --> DBB
+  API --> APIB
+  OT --> OTB
   subgraph BL[Bird Lab deployment]
     APP[Bird Lab app: config + run_app] --> UI
-    DB --> PG[(Postgres)]
-    PG -->|read-only role| R[Reporting app]
+    DBB -->|read-only role| R[Reporting app]
   end
 ```
 
@@ -90,6 +99,17 @@ The storage interface is five functions that every storage adapter implements:
 - `list_records(session_id)`
 - `upsert_record(record)`
 
+Optional media extension (see P8). An adapter that supports media also implements these functions. The app checks `supports_media()` and the config before showing any media inputs:
+
+- `supports_media()`
+- `upsert_media(media)`: writes media metadata (media UUID, the record or session it attaches to, kind, content type, size, upload status).
+- `media_upload_url(media_id, content_type)`: returns a short-lived URL the browser uploads to directly.
+- `confirm_media(media_id)`: checks that the file exists in the media store and marks the metadata as uploaded.
+- `list_media(parent_id)`: returns a tibble of metadata for a record or session. It never returns file bytes.
+- `media_download_url(media_id)`: returns a short-lived URL for viewing a file.
+
+The object key for a file is derived from its media UUID, so repeating an upload overwrites the same object and cannot create duplicates. Adapters that cannot issue upload URLs (for example the SQLite example app) return `FALSE` from `supports_media()`.
+
 Contract:
 
 - The backend schema must match the declared config (see P4). `check_schema(config)` compares the fields the config declares (core columns plus configured measurements, with types and required or optional) against the backend. It returns the list of mismatches (missing fields, wrong types), and the app calls it at startup and refuses to start if there are any. It never changes the backend.
@@ -135,6 +155,15 @@ A Shiny server restart or websocket drop loses all server-side state (`reactiveV
 
 This does not require a full sync engine. Candidates: shinyStorePlus, or a small custom IndexedDB queue.
 
+When media is enabled (P8), the cache also holds queued media files and uploads them directly to storage:
+
+- Each queued item stores the file, its media UUID, and a status: queued, uploading, uploaded, or failed.
+- To upload, the browser asks the server for a fresh upload URL (`media_upload_url()`), because URLs are short-lived and may expire between attempts. It uploads to that URL, then asks the server to call `confirm_media()`.
+- A failed attempt is retried with increasing delays, requesting a new URL each time. Retries are safe because the object key comes from the media UUID.
+- Media is best-effort. A record is saved and never waits for its media. After repeated failures, or if the browser evicts the stored file, the item is marked failed and the bander is told, so unsent media is never presented as saved.
+- The UI shows the status of each item.
+- Media files are large, so they are removed from the browser as soon as the upload is confirmed. Browser storage limits on iPad (see P8) are a risk for queued files.
+
 The cache talks to the Shiny server, which calls the storage interface. Its design is therefore independent of which backend an operation uses (and of its storage adapter).
 
 ### P4. Configurable schema versus storage
@@ -164,7 +193,7 @@ How the measurements are laid out in a backend is each storage adapter's choice,
 **Status:** **CONFIRMED**
 
 - Export Shiny modules (UI and server) and a `run_app(storage_adapter, config)` entry point.
-- Replace the root `ui.R` and `server.R` with a thin example, or remove them.
+- Replace the root `ui.R` and `server.R` with a thin example app. The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is disabled in the example app, because direct uploads (P8) need an object store that can issue upload URLs. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
 - Replace `fetch_session_data()` and `fetch_banding_data()` with calls through the storage interface.
 
 ### P6. Configuration format
@@ -184,6 +213,56 @@ How the measurements are laid out in a backend is each storage adapter's choice,
 - The config's schema for pages, field order, and conditional visibility, and the list of supported field types.
 - How the factory functions map field types to inputs, and how the generated inputs work on iPad (touch-friendly widgets, time entry instead of free text).
 - How reference data (species, nets, locations) is supplied.
+
+### P7. Testing
+
+**Status:** proposed
+
+Tests run at three levels. Each uses the example config and SQLite (P5) unless noted.
+
+| Level | What it tests | Tool |
+|---|---|---|
+| Storage adapter | The storage interface contract: idempotent upserts, listing by session, round-tripping every declared field, and `check_schema()` catching a missing or mistyped field (see P1) | The shared contract test suite (`testthat`), run against every storage adapter |
+| Shiny modules | Each module's server logic, including validation and saves through the storage interface | `shiny::testServer()` |
+| End to end | The example app as a user sees it: entering a session and records, saving, reloading, and the session summary | `shinytest2`, launching the example app against a fresh SQLite file for each run |
+
+- Adopters who write their own storage adapter can run the contract tests against it.
+- SQLite is embedded, so it does not reproduce network failures, latency, or Postgres-specific SQL behavior. To test the retry and cache behavior in P2 and P3, a wrapper storage adapter that injects failures (for example, a save that fails once and then succeeds) is needed.
+- The contract tests should also run against a real Postgres in CI (for example, a service container), so dialect differences from SQLite show up before deployment.
+
+End-to-end tests run in desktop Chrome in CI. iPad behavior (touch input, camera, microphone) is covered by a manual checklist run before each release, not by automated tests.
+
+### P8. Media (images and audio)
+
+**Status:** proposed
+
+Banding operations may want to attach photos of captured birds and audio notes. Media is optional in two ways:
+
+- **Per record:** a record never requires media. It is saved on its own, and media attaches to it separately, so a failed or pending media upload cannot block or lose a record.
+- **As a capability:** an operation can run the package without media, and a storage adapter does not have to support it.
+
+Design consequences:
+
+- Media is stored apart from the record, linked by the record's UUID, not as columns in the record row. Media items have their own UUIDs, and uploads are idempotent like record writes (P2).
+- Media functions are an optional extension of the storage interface (for example `upsert_media()`, `get_media()`, `list_media(record_id)`). An adapter declares whether it supports media. Media bytes do not pass through the tibble-based read functions.
+- The config (P6) has an optional media section that enables media and declares limits (file size, count per record, allowed formats). `check_schema()` checks media storage only when media is enabled.
+- A backend may keep records and media in different systems, for example records in Postgres and files in object storage. The storage adapter is responsible for combining them.
+- The browser cache (P3) can treat queued media as best-effort, while records stay strict. The UI must show the upload status of each item, so a bander never believes unsent media is saved.
+
+Decisions:
+
+- **Scope:** media is part of v1, as an optional capability. Bird Lab is the reference customer for it.
+- **Upload path:** files go directly from the browser to storage using short-lived upload URLs, not through the Shiny server. The server only issues the URL and records the result. This avoids Shiny upload size limits and websocket drops on large files. It requires custom JavaScript and CORS configuration on the media store.
+- **Attachment level:** media can attach to a record or to a session (for example, a session audio note).
+- **Photo resizing:** photos are resized in the browser before upload, with the maximum dimension set in the config. Originals are not kept.
+
+**OPEN:**
+
+- Not every storage adapter can issue upload URLs, so media support in v1 is limited to object-storage-style media stores (S3 or compatible). The storage interface functions are in P1, the upload retry design is in P3, and the example app has media disabled (P5).
+- How media is tested without a local object store (for example, a fake media store in the contract tests, or MinIO in CI only).
+- How the browser handles iPad storage limits and eviction for queued files.
+- Size and format limits, other than photo dimensions.
+- Audio recording in the browser (MediaRecorder) and the differing formats on iPad and desktop.
 
 ## Known issues to address before sync
 
