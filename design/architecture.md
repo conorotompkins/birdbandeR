@@ -60,19 +60,14 @@ flowchart LR
 | Configuration | Fields and validation rules are parametrized per operation (issue #33). |
 | Devices | The UI must work on laptops and in iPad browsers. |
 | Concurrency | One user enters data for a given session. Real-time multi-user conflict handling is not required. |
-| Connectivity | Occasional disconnections must not lose data. Extended offline work is not required. |
+| Connectivity | Hosted mode: occasional disconnections must not lose data. Local mode: fully offline data entry is supported, with data synced later (P9). |
 
 ## Assumptions
 
-| Assumption | Implication |
-|---|---|
-| The user has an internet connection when they start a session. | The app is served over the network, so without a connection it cannot be loaded at all. There is no offline start-up. |
+Connectivity assumptions depend on the deployment mode (P9), not on the package:
 
-Consequences of the connectivity assumption:
-
-- The browser cache (P3) only has to survive disconnections that happen after the app has loaded. It is not an offline-first store and does not need to serve the app itself (no service worker or installable PWA required).
-- Starting a new session, loading existing sessions, and the first read from storage can assume the backend is reachable.
-- Extended offline work remains out of scope (see Package constraints).
+- **Hosted mode:** the user has an internet connection when they start a session. The app is served over the network, so without a connection it cannot be loaded. The Bird Lab deployment states this assumption in Part 2.
+- **Local mode:** no internet connection is needed to run the app or enter data. A connection is needed only for installation, updates, and syncing.
 
 ## Package responsibilities
 
@@ -80,7 +75,7 @@ Consequences of the connectivity assumption:
 |---|---|
 | Shiny UI and server modules | Hosting and deployment |
 | Validation from configuration | Authentication (each operation supplies its own) |
-| Storage interface and built-in storage adapters | Operation-specific schemas, roles, and infrastructure |
+| Storage interface and built-in storage adapters, and a sync function between adapters | Operation-specific schemas, roles, and infrastructure |
 | Contract tests for storage adapters | Reporting |
 
 ## Decisions
@@ -103,12 +98,16 @@ Optional media extension (see P8). An adapter that supports media also implement
 
 - `supports_media()`
 - `upsert_media(media)`: writes media metadata (media UUID, the record or session it attaches to, kind, content type, size, upload status).
-- `media_upload_url(media_id, content_type)`: returns a short-lived URL the browser uploads to directly.
+- `write_media(media_id, file, content_type)`: the server writes a file into the media store. Used for server-side uploads and for sync.
+- `read_media(media_id)`: returns the path of a local copy of the file (downloaded to a temporary file if the store is remote). Used by sync.
 - `confirm_media(media_id)`: checks that the file exists in the media store and marks the metadata as uploaded.
 - `list_media(parent_id)`: returns a tibble of metadata for a record or session. It never returns file bytes.
-- `media_download_url(media_id)`: returns a short-lived URL for viewing a file.
+- `media_download_url(media_id)`: returns a URL for viewing a file (short-lived for remote stores, a locally served path for local stores).
+- `media_upload_url(media_id, content_type)`: **optional**. Returns a short-lived URL the browser uploads to directly. Only adapters whose store supports this (for example S3) implement it. Others return `NULL`.
 
-The object key for a file is derived from its media UUID, so repeating an upload overwrites the same object and cannot create duplicates. Adapters that cannot issue upload URLs (for example the SQLite example app) return `FALSE` from `supports_media()`.
+The app picks the upload path by capability. If the adapter provides an upload URL, the browser uploads directly (hosted mode, P8). Otherwise the file goes through the Shiny server and `write_media()`. This is fine in local mode, because the browser and server are on the same machine.
+
+The object key for a file is derived from its media UUID, so repeating an upload overwrites the same object and cannot create duplicates. The same UUID is used in the local and central stores. Adapters with no media store return `FALSE` from `supports_media()`.
 
 Contract:
 
@@ -164,6 +163,8 @@ When media is enabled (P8), the cache also holds queued media files and uploads 
 - The UI shows the status of each item.
 - Media files are large, so they are removed from the browser as soon as the upload is confirmed. Browser storage limits on iPad (see P8) are a risk for queued files.
 
+The browser cache applies to hosted mode (P9). In local mode the server and browser are on the same machine, so there is no network link to drop and the cache is not needed.
+
 The cache talks to the Shiny server, which calls the storage interface. Its design is therefore independent of which backend an operation uses (and of its storage adapter).
 
 ### P4. Configurable schema versus storage
@@ -193,7 +194,7 @@ How the measurements are laid out in a backend is each storage adapter's choice,
 **Status:** **CONFIRMED**
 
 - Export Shiny modules (UI and server) and a `run_app(storage_adapter, config)` entry point.
-- Replace the root `ui.R` and `server.R` with a thin example app. The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is disabled in the example app, because direct uploads (P8) need an object store that can issue upload URLs. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
+- Replace the root `ui.R` and `server.R` with a thin example app. The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is enabled in the example app, using the local folder media store (P9), so the example app demonstrates and tests media without any external service. Files go through the Shiny server, not direct uploads, because the local store has no upload URLs. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
 - Replace `fetch_session_data()` and `fetch_banding_data()` with calls through the storage interface.
 
 ### P6. Configuration format
@@ -222,12 +223,14 @@ Tests run at three levels. Each uses the example config and SQLite (P5) unless n
 
 | Level | What it tests | Tool |
 |---|---|---|
-| Storage adapter | The storage interface contract: idempotent upserts, listing by session, round-tripping every declared field, and `check_schema()` catching a missing or mistyped field (see P1) | The shared contract test suite (`testthat`), run against every storage adapter |
-| Shiny modules | Each module's server logic, including validation and saves through the storage interface | `shiny::testServer()` |
-| End to end | The example app as a user sees it: entering a session and records, saving, reloading, and the session summary | `shinytest2`, launching the example app against a fresh SQLite file for each run |
+| Storage adapter | The storage interface contract: idempotent upserts, listing by session, round-tripping every declared field, and `check_schema()` catching a missing or mistyped field (see P1). For adapters that support media: `write_media()` and `read_media()` round-trip, repeated writes create no duplicates, and `confirm_media()` and `list_media()` report status correctly | The shared contract test suite (`testthat`), run against every storage adapter |
+| Shiny modules | Each module's server logic, including validation, saves through the storage interface, and attaching media to a record or session | `shiny::testServer()` |
+| End to end | The example app as a user sees it: entering a session and records, attaching a photo or audio file, saving, reloading, and the session summary | `shinytest2`, launching the example app against a fresh SQLite file and media folder for each run |
+| Sync | Copying sessions, records, and media from the local adapter to a second adapter: no duplicates when run twice, resuming after an interrupted run, and per-item media failures not failing record sync (see P9) | `testthat`, with two adapters (for example two SQLite files and two media folders) |
 
 - Adopters who write their own storage adapter can run the contract tests against it.
 - SQLite is embedded, so it does not reproduce network failures, latency, or Postgres-specific SQL behavior. To test the retry and cache behavior in P2 and P3, a wrapper storage adapter that injects failures (for example, a save that fails once and then succeeds) is needed.
+- The browser-direct upload path (`media_upload_url()`) is not covered by the example app, since the local store has no upload URLs. It is tested with the S3-compatible media adapter (for example against MinIO in CI), plus the manual iPad checklist for camera and microphone capture.
 - The contract tests should also run against a real Postgres in CI (for example, a service container), so dialect differences from SQLite show up before deployment.
 
 End-to-end tests run in desktop Chrome in CI. iPad behavior (touch input, camera, microphone) is covered by a manual checklist run before each release, not by automated tests.
@@ -252,17 +255,56 @@ Design consequences:
 Decisions:
 
 - **Scope:** media is part of v1, as an optional capability. Bird Lab is the reference customer for it.
-- **Upload path:** files go directly from the browser to storage using short-lived upload URLs, not through the Shiny server. The server only issues the URL and records the result. This avoids Shiny upload size limits and websocket drops on large files. It requires custom JavaScript and CORS configuration on the media store.
+- **Upload path (hosted mode):** files go directly from the browser to storage using short-lived upload URLs, not through the Shiny server. In local mode, files go through the Shiny server into a local folder (P1, P9). The server only issues the URL and records the result. This avoids Shiny upload size limits and websocket drops on large files. It requires custom JavaScript and CORS configuration on the media store.
 - **Attachment level:** media can attach to a record or to a session (for example, a session audio note).
 - **Photo resizing:** photos are resized in the browser before upload, with the maximum dimension set in the config. Originals are not kept.
 
 **OPEN:**
 
 - Not every storage adapter can issue upload URLs, so media support in v1 is limited to object-storage-style media stores (S3 or compatible). The storage interface functions are in P1, the upload retry design is in P3, and the example app has media disabled (P5).
-- How media is tested without a local object store (for example, a fake media store in the contract tests, or MinIO in CI only).
+- How the S3-compatible media adapter is tested in CI (for example MinIO). The local folder media store covers the media contract tests without any service (P9).
 - How the browser handles iPad storage limits and eviction for queued files.
 - Size and format limits, other than photo dimensions.
 - Audio recording in the browser (MediaRecorder) and the differing formats on iPad and desktop.
+
+### P9. Deployment modes and sync
+
+**Status:** proposed
+
+The package supports two deployment modes with the same Shiny modules, config, and storage interface:
+
+| | Hosted mode | Local mode |
+|---|---|---|
+| Where the app runs | A server, used from a browser | On the bander's laptop |
+| Backend | Central storage (for example Postgres) | Local storage (for example SQLite) |
+| Internet needed | At session start, and to keep working | Only for installation, updates, and syncing |
+| Devices | Laptops and iPad browsers | Laptops only, because iPads cannot run R |
+| Browser cache (P3) | Used | Not needed |
+
+Local mode is for operations in remote areas without an internet connection.
+
+**Sync.** The package provides a sync function that copies sessions and records from one storage adapter to another, typically from a local adapter to the central one. It uses the idempotent upserts keyed on UUID (P1, P2), so running it twice, or after a partial failure, creates no duplicates. UUIDs are generated on each device, so sessions from different laptops cannot collide. Sync is one-way (push). Because one user enters data for a given session, conflict resolution is not needed. The function reports what was copied and what failed.
+
+**Media in sync.** After sessions and records, sync copies media:
+
+1. Copy media metadata with `upsert_media()`.
+2. For each item the target does not yet have as uploaded, call `read_media()` on the source, `write_media()` on the target, then `confirm_media()` on the target.
+
+Media failures are reported per item and never fail the record sync. Because the target's upload status decides what to copy, an interrupted sync resumes where it left off, and the object key from the media UUID makes repeats harmless. Sync never deletes local files. The bander removes them after checking that everything is confirmed.
+
+**Local mode requirements:**
+
+- All front-end assets, the config file, and reference data are available locally, with no run-time fetching from the internet.
+- The local adapter creates its tables from the config on first run (the optional `create_tables(config)` helper in P1).
+- Media works offline through a local folder media store. The local storage adapter keeps media metadata in its database and the files in a folder named by media UUID. It implements `write_media()`, `read_media()`, `confirm_media()`, `list_media()`, and `media_download_url()`, but not `media_upload_url()`, so files go through the Shiny server. Without a local media store, media is disabled in local mode.
+- The current user is set locally (in the config or prompted at launch), since there is no login.
+- Timestamps come from the laptop clock, which may drift without an internet time source.
+
+**OPEN:**
+
+- The sync function's name and signature, and whether it can run from inside the app or only from the R console.
+- How to install and update R and the package on laptops (for example, an installer or a container image).
+- How banders back up or export local data before it is synced.
 
 ## Known issues to address before sync
 
@@ -295,6 +337,7 @@ flowchart LR
 | Area | Constraint |
 |---|---|
 | Connectivity | Cell signal is available about 98% of the time. The app only needs to tolerate occasional disconnections. |
+| Assumption | Bird Lab runs in hosted mode (P9), so the user has an internet connection when they start a session. Without one, the app cannot be loaded. |
 | Devices | Data entry on a laptop. The app must also work in iPad browsers. |
 | Users | About 5 Bird Lab users need login access. |
 | Reporting | Out of scope. A separate reporting app consumes the data. |
