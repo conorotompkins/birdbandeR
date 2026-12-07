@@ -96,7 +96,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 
 Terminology: the *backend* is the storage system itself (Postgres, Parquet files, and so on), which knows nothing about birdbandeR. A *storage adapter* is the set of R functions that interface with one backend. The app never reads or writes a backend directly; it calls the storage interface, and the adapter translates those calls for its backend (for example, Postgres via DBI).
 
-The storage interface is five functions that every storage adapter implements:
+The storage interface is a set of functions that every storage adapter implements. These include (not an exhaustive list):
 
 - `check_schema(config)`
 - `list_sessions()`
