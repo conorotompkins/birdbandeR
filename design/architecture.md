@@ -92,7 +92,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 
 ### P1. Storage interface
 
-**Status:** **CONFIRFMED**
+**Status:** **CONFIRMED**
 
 Terminology: the *backend* is the storage system itself (Postgres, Parquet files, and so on), which knows nothing about birdbandeR. A *storage adapter* is the set of R functions that interface with one backend. The app never reads or writes a backend directly; it calls the storage interface, and the adapter translates those calls for its backend (for example, Postgres via DBI).
 
@@ -130,7 +130,7 @@ Refresh: the interface should let the app trigger a refresh after its own saves.
 
 ### P2. Record identity and idempotent writes
 
-**Status:** **CONFIRFMED**
+**Status:** **CONFIRMED**
 
 - `session_id` and banding record IDs are UUIDs.
 - Writes are upserts keyed on UUID, so retrying after a disconnect cannot create duplicates.
@@ -168,10 +168,23 @@ The package is designed around a configuration object for the measurements, not 
 
 How the measurements are laid out in a backend is each storage adapter's choice, as long as every declared field round-trips (survives read/write). Examples: a JSON column, one column per measurement, or a long-format measurements table. When the config changes (a new measurement or a new `config_version`), the backend must be migrated by whoever runs it, and `check_schema()` reports the drift.
 
-**OPEN:**
+**Decided:**
 
-- The exact list of core columns, and which of them the config may relabel or make optional.
-- The mapping from config field types to expected backend types (for example `numeric`, `text`, `datetime` in UTC), which `check_schema()` needs.
+- Core columns are fixed: `record_id`, `session_id`, `band_number`, `species_code`, `created_at`, `updated_at` (UTC), `created_by`. The config may relabel them in the UI but cannot rename, remove, or make them optional.
+- Field types and their backend mapping, used by `check_schema()`:
+
+| Config type | R / backend type |
+|---|---|
+| `text` | character |
+| `integer` | integer |
+| `numeric` | double |
+| `choice` | character, validated against `choices` |
+| `boolean` | logical |
+| `date` | Date |
+| `datetime` | POSIXct, UTC |
+| `time` | character, `HH:MM` |
+
+Multi-valued fields are out of scope for v1.
 
 ### P5. Package structure
 
@@ -194,12 +207,16 @@ How the measurements are laid out in a backend is each storage adapter's choice,
 - The schema declares each field's type, and string codes (such as species codes) must be quoted, to avoid YAML type coercion.
 - The package provides UI factory functions that read each field's definition from the YAML and return the matching Shiny input (for example text, numeric, select, date-time), with that field's validation applied. The pages and field order are also defined in the config. App developers are not constrained to these UI inputs; they can create their own.
 
+**Decided:**
+
+- Supported field types are listed in P4.
+- Reference data (species, nets, locations) is supplied as CSV files referenced from the config. No storage interface change, and it works offline.
+- Required fields are marked per field with `required: true|false` (default `false`). It is enforced in the UI and validation. `check_schema()` checks nullability only for core columns, so a config change to `required` does not force a backend migration.
+
 **OPEN:**
 
-- The config's schema for placement in the UI, conditional visibility, and the list of supported field types.
+- The config's schema for placement in the UI and conditional visibility.
 - How the factory functions map field types to inputs, and how the generated inputs work on iPad (touch-friendly widgets, time entry instead of free text).
-- How reference data (species, nets, locations) is supplied.
-- How to indicate which fields are required
 
 ### P7. Testing
 
@@ -313,6 +330,4 @@ Media failures are reported per item and never fail the record sync. Because the
 - The current user is set locally (in the config or prompted at launch), since there is no login.
 - Timestamps come from the laptop clock.
 
-**OPEN:**
-
-- The sync function's name and signature, and whether it can run from inside the app or only from the R console.
+**Decided:** `sync_storage(from, to, config, media = TRUE)` returns a tibble reporting copied and failed items. In v1 it runs from the R console only. An in-app sync module is deferred.
