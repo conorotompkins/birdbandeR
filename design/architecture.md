@@ -11,9 +11,11 @@ Decisions are prefixed `P` (package) or `B` (Bird Lab).
 
 ## Overview
 
-birdbandeR is a Shiny front-end for entering bird banding data in the field. Banders create a session (name, start time, location, nets) and then enter one banding record per bird through a multi-page form. Reporting and analysis are out of scope and handled by a separate reporting app, except for generating a summary of the session after it is complete.
+birdbandeR is a toolset for building Shiny app front-ends for entering bird banding data in the field. birdbandeR is NOT a Shiny app. It exports functions that can be used to create a Shiny app for bird banding operations. These functions provide standard methods for any bird banding app to interact with a backend storage system. This reduces the burden for individual banding operations to develop end-to-end data entry app + backend solutions.
 
-The front-end is agnostic to the backend (the storage system), and is parametrized so that any banding operation can adopt it (see the README). The Bird Lab app and backend are developed in parallel, as the reference deployment.
+Reporting and analysis are out of scope and will be handled by a separate reporting app, except for generating a summary of the session after it is complete.
+
+The front-end is agnostic to the backend (the storage system), and is parametrized so that any banding operation can adopt it (see the README). The Bird Lab app and backend are being developed in parallel with birdbandeR, as the reference deployment.
 
 ```mermaid
 flowchart LR
@@ -64,19 +66,27 @@ flowchart LR
 
 ## Assumptions
 
-Connectivity assumptions depend on the deployment mode (P9), not on the package:
+Connectivity assumptions depend on the deployment mode (P9):
 
-- **Hosted mode:** the user has an internet connection when they start a session. The app is served over the network, so without a connection it cannot be loaded. The Bird Lab deployment states this assumption in Part 2.
-- **Local mode:** no internet connection is needed to run the app or enter data. A connection is needed only for installation, updates, and syncing.
+- **Hosted mode:** the user has an internet connection when they start a session. The app is served over the network, so without a connection it cannot be loaded.
+- **Offline mode:** no internet connection is needed to run the app or enter data. A connection is needed only for installation, updates, and syncing.
 
 ## Package responsibilities
 
-| In the package | Not in the package |
-|---|---|
-| Shiny UI and server modules | Hosting and deployment |
-| Validation from configuration | Authentication (each operation supplies its own) |
-| Storage interface and built-in storage adapters, and a sync function between adapters | Operation-specific schemas, roles, and infrastructure |
-| Contract tests for storage adapters | Reporting |
+| In the package |
+|---|
+| Shiny UI and server modules |
+| Validation from configuration |
+| Storage interface and built-in storage adapters, and a sync function between adapters |
+| Contract tests for storage adapters |
+| "fledging", a Shiny app for testing and demonstration |
+
+| Not in the package |
+|---|
+| App hosting and deployment |
+| App authentication (each operation supplies its own) |
+| Operation-specific schemas, roles, and infrastructure |
+| Reporting |
 
 ## Decisions
 
@@ -94,22 +104,7 @@ The storage interface is five functions that every storage adapter implements:
 - `list_records(session_id)`
 - `upsert_record(record)`
 
-Optional media extension (see P8). An adapter that supports media also implements these functions. The app checks `supports_media()` and the config before showing any media inputs:
-
-- `supports_media()`
-- `upsert_media(media)`: writes media metadata (media UUID, the record or session it attaches to, kind, content type, size, upload status).
-- `write_media(media_id, file, content_type)`: the server writes a file into the media store. Used for server-side uploads and for sync.
-- `read_media(media_id)`: returns the path of a local copy of the file (downloaded to a temporary file if the store is remote). Used by sync.
-- `confirm_media(media_id)`: checks that the file exists in the media store and marks the metadata as uploaded.
-- `list_media(parent_id)`: returns a tibble of metadata for a record or session. It never returns file bytes.
-- `media_download_url(media_id)`: returns a URL for viewing a file (short-lived for remote stores, a locally served path for local stores).
-- `media_upload_url(media_id, content_type)`: **optional**. Returns a short-lived URL the browser uploads to directly. Only adapters whose store supports this (for example S3) implement it. Others return `NULL`.
-
-The app picks the upload path by capability. If the adapter provides an upload URL, the browser uploads directly (hosted mode, P8). Otherwise the file goes through the Shiny server and `write_media()`. This is fine in local mode, because the browser and server are on the same machine.
-
-The object key for a file is derived from its media UUID, so repeating an upload overwrites the same object and cannot create duplicates. The same UUID is used in the local and central stores. Adapters with no media store return `FALSE` from `supports_media()`.
-
-Contract:
+#### Contract:
 
 - The backend schema must match the declared config (see P4). `check_schema(config)` compares the fields the config declares (core columns plus configured measurements, with types and required or optional) against the backend. It returns the list of mismatches (missing fields, wrong types), and the app calls it at startup and refuses to start if there are any. It never changes the backend.
 - Reads and writes cover exactly the fields the config declares. How they are laid out in the backend is up to the storage adapter.
@@ -137,10 +132,10 @@ Refresh: the interface should let the app trigger a refresh after its own saves.
 
 **Status:** **CONFIRFMED**
 
-- `session_id` and banding record IDs are UUIDs. The session name becomes a display field.
+- `session_id` and banding record IDs are UUIDs.
 - Writes are upserts keyed on UUID, so retrying after a disconnect cannot create duplicates.
 - Records carry created and updated timestamps in UTC.
-- Banding records are stored one row per bird, not one file per session (the current behavior overwrites earlier birds).
+- Banding records are stored one row per session + bird.
 
 ### P3. Browser cache scope
 
@@ -154,18 +149,9 @@ A Shiny server restart or websocket drop loses all server-side state (`reactiveV
 
 This does not require a full sync engine. Candidates: shinyStorePlus, or a small custom IndexedDB queue.
 
-When media is enabled (P8), the cache also holds queued media files and uploads them directly to storage:
-
-- Each queued item stores the file, its media UUID, and a status: queued, uploading, uploaded, or failed.
-- To upload, the browser asks the server for a fresh upload URL (`media_upload_url()`), because URLs are short-lived and may expire between attempts. It uploads to that URL, then asks the server to call `confirm_media()`.
-- A failed attempt is retried with increasing delays, requesting a new URL each time. Retries are safe because the object key comes from the media UUID.
-- Media is best-effort. A record is saved and never waits for its media. After repeated failures, or if the browser evicts the stored file, the item is marked failed and the bander is told, so unsent media is never presented as saved.
-- The UI shows the status of each item.
-- Media files are large, so they are removed from the browser as soon as the upload is confirmed. Browser storage limits on iPad (see P8) are a risk for queued files.
-
 The browser cache applies to hosted mode (P9). In local mode the server and browser are on the same machine, so there is no network link to drop and the cache is not needed.
 
-The cache talks to the Shiny server, which calls the storage interface. Its design is therefore independent of which backend an operation uses (and of its storage adapter).
+The cache talks to the Shiny server, which calls the storage interface. It is independent of which backend an operation uses (and of its storage adapter).
 
 ### P4. Configurable schema versus storage
 
@@ -180,40 +166,40 @@ The package is designed around a configuration object for the measurements, not 
 
 **Contract between the config and the backend:** the contract is logical, not physical. The YAML config is the single source of truth for which fields exist and their types. The person who sets up a backend is responsible for making its schema match the config. The package does not own table definitions or migrations. It enforces the match with `check_schema(config)` (see P1), which runs at startup and fails fast on a mismatch.
 
-How the measurements are laid out in a backend is each storage adapter's choice, as long as every declared field round-trips. Examples: a JSON column, one column per measurement, or a long-format measurements table. When the config changes (a new measurement or a new `config_version`), the backend must be migrated by whoever runs it, and `check_schema()` reports the drift.
+How the measurements are laid out in a backend is each storage adapter's choice, as long as every declared field round-trips (survives read/write). Examples: a JSON column, one column per measurement, or a long-format measurements table. When the config changes (a new measurement or a new `config_version`), the backend must be migrated by whoever runs it, and `check_schema()` reports the drift.
 
 **OPEN:**
 
 - The exact list of core columns, and which of them the config may relabel or make optional.
 - The mapping from config field types to expected backend types (for example `numeric`, `text`, `datetime` in UTC), which `check_schema()` needs.
-- Whether the package gives any migration support, or only the optional `create_tables(config)` helper in built-in adapters.
-- Whether the reporting app needs a stable physical layout across operations. If so, that is a Part 2 concern, not the package's.
 
 ### P5. Package structure
 
 **Status:** **CONFIRMED**
 
 - Export Shiny modules (UI and server) and a `run_app(storage_adapter, config)` entry point.
-- Replace the root `ui.R` and `server.R` with a thin example app. The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is enabled in the example app, using the local folder media store (P9), so the example app demonstrates and tests media without any external service. Files go through the Shiny server, not direct uploads, because the local store has no upload URLs. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
-- Replace `fetch_session_data()` and `fetch_banding_data()` with calls through the storage interface.
+- Test operation configuration file
+- Storage adapters
+- Contract tests for storage adapters
+- Provide a thin example app named "fledgling". The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is enabled in the example app and uses the local folder media store. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
 
 ### P6. Configuration format
 
 **Status:** proposed
 
-- The configuration is a YAML file, read with the `yaml` package into an R list. Adopters could later supply an R list directly.
+- The configuration is a YAML file, read with the `yaml` package into an R list.
 - The config is validated against a JSON Schema (for example with `jsonvalidate`) when the app starts. An invalid config fails at startup with a clear message, not during a banding session.
 - A top-level `config_version` field is required, to support later schema evolution.
 - v1 validation rules are declarative and per-field (for example `type`, `required`, `min`, `max`, `choices`). Cross-field rules and embedded R expressions are out of scope for v1.
-- The schema declares each field's type, and string codes (such as species codes) must be quoted, to avoid YAML type coercion (`NO` or `NA` read as booleans or missing values).
-
-- The data entry UI is generated from the config, not hand-built. UI factory functions read each field's definition from the YAML and return the matching Shiny input (for example text, numeric, select, date-time), with that field's validation applied. The pages and field order are also defined in the config.
+- The schema declares each field's type, and string codes (such as species codes) must be quoted, to avoid YAML type coercion.
+- The package provides UI factory functions that read each field's definition from the YAML and return the matching Shiny input (for example text, numeric, select, date-time), with that field's validation applied. The pages and field order are also defined in the config. App developers are not constrained to these UI inputs; they can create their own.
 
 **OPEN:**
 
-- The config's schema for pages, field order, and conditional visibility, and the list of supported field types.
+- The config's schema for placement in the UI, conditional visibility, and the list of supported field types.
 - How the factory functions map field types to inputs, and how the generated inputs work on iPad (touch-friendly widgets, time entry instead of free text).
 - How reference data (species, nets, locations) is supplied.
+- How to indicate which fields are required
 
 ### P7. Testing
 
@@ -244,6 +230,27 @@ Banding operations may want to attach photos of captured birds and audio notes. 
 - **Per record:** a record never requires media. It is saved on its own, and media attaches to it separately, so a failed or pending media upload cannot block or lose a record.
 - **As a capability:** an operation can run the package without media, and a storage adapter does not have to support it.
 
+- **Scope:** media is part of v1, as an optional capability.
+- **Attachment level:** media can attach to a record or to a session (for example, a session audio note).
+- **Photo resizing:** photos are resized in the browser before upload, with the maximum dimension set in the config. Originals are not kept.
+
+#### Median adapter functions
+
+An adapter that supports media also implements these functions. The app checks `supports_media()` and the config before showing any media inputs:
+
+- `supports_media()`
+- `upsert_media(media)`: writes media metadata (media UUID, the record or session it attaches to, kind, content type, size, upload status).
+- `write_media(media_id, file, content_type)`: the server writes a file into the media store. Used for server-side uploads and for sync.
+- `read_media(media_id)`: returns the path of a local copy of the file (downloaded to a temporary file if the store is remote). Used by sync.
+- `confirm_media(media_id)`: checks that the file exists in the media store and marks the metadata as uploaded.
+- `list_media(parent_id)`: returns a tibble of metadata for a record or session. It never returns file bytes.
+- `media_download_url(media_id)`: returns a URL for viewing a file (short-lived for remote stores, a locally served path for local stores).
+- `media_upload_url(media_id, content_type)`: **optional**. Returns a short-lived URL the browser uploads to directly. Only adapters whose store supports this (for example S3) implement it. Others return `NULL`.
+
+The app picks the upload path by capability. If the adapter provides an upload URL, the browser uploads directly (hosted mode, P8). Otherwise the file goes through the Shiny server and `write_media()`. This is fine in offline mode, because the browser and server are on the same machine.
+
+The object key for a file is derived from its media UUID, so repeating an upload overwrites the same object and cannot create duplicates. The same UUID is used in the local and central stores. Adapters with no media store return `FALSE` from `supports_media()`.
+
 Design consequences:
 
 - Media is stored apart from the record, linked by the record's UUID, not as columns in the record row. Media items have their own UUIDs, and uploads are idempotent like record writes (P2).
@@ -252,12 +259,18 @@ Design consequences:
 - A backend may keep records and media in different systems, for example records in Postgres and files in object storage. The storage adapter is responsible for combining them.
 - The browser cache (P3) can treat queued media as best-effort, while records stay strict. The UI must show the upload status of each item, so a bander never believes unsent media is saved.
 
-Decisions:
+#### Browser cache and media
 
-- **Scope:** media is part of v1, as an optional capability. Bird Lab is the reference customer for it.
-- **Upload path (hosted mode):** files go directly from the browser to storage using short-lived upload URLs, not through the Shiny server. In local mode, files go through the Shiny server into a local folder (P1, P9). The server only issues the URL and records the result. This avoids Shiny upload size limits and websocket drops on large files. It requires custom JavaScript and CORS configuration on the media store.
-- **Attachment level:** media can attach to a record or to a session (for example, a session audio note).
-- **Photo resizing:** photos are resized in the browser before upload, with the maximum dimension set in the config. Originals are not kept.
+When media is enabled (P8), the browser cache also holds queued media files and uploads them directly to storage:
+
+- Each queued item stores the file, its media UUID, and a status: queued, uploading, uploaded, or failed.
+- To upload, the browser asks the server for a fresh upload URL (`media_upload_url()`), because URLs are short-lived and may expire between attempts. It uploads to that URL, then asks the server to call `confirm_media()`.
+- A failed attempt is retried with increasing delays, requesting a new URL each time. Retries are safe because the object key comes from the media UUID.
+- Media is best-effort. A record is saved and never waits for its media. After repeated failures, or if the browser evicts the stored file, the item is marked failed and the bander is told, so unsent media is never presented as saved.
+- The UI shows the status of each item.
+- Media files are large, so they are removed from the browser as soon as the upload is confirmed. Browser storage limits on iPad (see P8) are a risk for queued files.
+
+Decisions:
 
 **OPEN:**
 
@@ -273,19 +286,19 @@ Decisions:
 
 The package supports two deployment modes with the same Shiny modules, config, and storage interface:
 
-| | Hosted mode | Local mode |
+| | Hosted mode | Offline mode |
 |---|---|---|
 | Where the app runs | A server, used from a browser | On the bander's laptop |
 | Backend | Central storage (for example Postgres) | Local storage (for example SQLite) |
 | Internet needed | At session start, and to keep working | Only for installation, updates, and syncing |
-| Devices | Laptops and iPad browsers | Laptops only, because iPads cannot run R |
+| Devices | Laptops and iPad browsers | Laptops only |
 | Browser cache (P3) | Used | Not needed |
 
-Local mode is for operations in remote areas without an internet connection.
+Offline mode is for operations in remote areas without an internet connection.
 
-**Sync.** The package provides a sync function that copies sessions and records from one storage adapter to another, typically from a local adapter to the central one. It uses the idempotent upserts keyed on UUID (P1, P2), so running it twice, or after a partial failure, creates no duplicates. UUIDs are generated on each device, so sessions from different laptops cannot collide. Sync is one-way (push). Because one user enters data for a given session, conflict resolution is not needed. The function reports what was copied and what failed.
+**Sync** The package provides a sync function that copies sessions and records from one storage adapter to another, typically from a local adapter to the central one. It uses the idempotent upserts keyed on UUID (P1, P2), so running it twice, or after a partial failure, creates no duplicates. UUIDs are generated on each device, so sessions from different laptops cannot collide. Sync is one-way (push). The function reports what was copied and what failed.
 
-**Media in sync.** After sessions and records, sync copies media:
+**Media in sync** After sessions and records, sync copies media:
 
 1. Copy media metadata with `upsert_media()`.
 2. For each item the target does not yet have as uploaded, call `read_media()` on the source, `write_media()` on the target, then `confirm_media()` on the target.
@@ -298,21 +311,11 @@ Media failures are reported per item and never fail the record sync. Because the
 - The local adapter creates its tables from the config on first run (the optional `create_tables(config)` helper in P1).
 - Media works offline through a local folder media store. The local storage adapter keeps media metadata in its database and the files in a folder named by media UUID. It implements `write_media()`, `read_media()`, `confirm_media()`, `list_media()`, and `media_download_url()`, but not `media_upload_url()`, so files go through the Shiny server. Without a local media store, media is disabled in local mode.
 - The current user is set locally (in the config or prompted at launch), since there is no login.
-- Timestamps come from the laptop clock, which may drift without an internet time source.
+- Timestamps come from the laptop clock.
 
 **OPEN:**
 
 - The sync function's name and signature, and whether it can run from inside the app or only from the R console.
-- How to install and update R and the package on laptops (for example, an installer or a container image).
-- How banders back up or export local data before it is synced.
-
-## Known issues to address before sync
-
-- Banding saves overwrite each other (file named by session).
-- Session IDs are user-typed and can collide across devices.
-- No validation, so skipped fields can look like real data (slider defaults).
-- Time inputs are free text parsed with `ymd_hms()`, so malformed values silently become `NA`.
-- The sync status icon in `ui.R` is not connected to anything.
 
 ---
 
