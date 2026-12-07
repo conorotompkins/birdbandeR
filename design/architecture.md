@@ -5,9 +5,6 @@ Status: draft. Items marked **OPEN** are undecided.
 This document has two parts:
 
 - **Part 1: Package architecture.** The `birdbandeR` R package, which any bird banding operation can adopt and point at its own storage.
-- **Part 2: Bird Lab deployment.** The specific app and backend being built for Bird Lab, which is the first consumer of the package.
-
-Decisions are prefixed `P` (package) or `B` (Bird Lab).
 
 ## Overview
 
