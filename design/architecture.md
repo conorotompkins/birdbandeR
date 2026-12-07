@@ -234,7 +234,7 @@ Banding operations may want to attach photos of captured birds and audio notes. 
 - **Attachment level:** media can attach to a record or to a session (for example, a session audio note).
 - **Photo resizing:** photos are resized in the browser before upload, with the maximum dimension set in the config. Originals are not kept.
 
-#### Median adapter functions
+#### Media adapter functions
 
 An adapter that supports media also implements these functions. The app checks `supports_media()` and the config before showing any media inputs:
 
