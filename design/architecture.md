@@ -79,7 +79,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 | Validation from configuration |
 | Storage interface and built-in storage adapters, and a sync function between adapters |
 | Contract tests for storage adapters |
-| "fledging", a Shiny app for testing and demonstration |
+| "fledgling", a Shiny app for testing and demonstration |
 
 | Not in the package |
 |---|
@@ -274,7 +274,7 @@ Decisions:
 
 **OPEN:**
 
-- Not every storage adapter can issue upload URLs, so media support in v1 is limited to object-storage-style media stores (S3 or compatible). The storage interface functions are in P1, the upload retry design is in P3, and the example app has media disabled (P5).
+- Not every storage adapter can issue upload URLs. Media in v1 is supported by two kinds of media store: the local folder store, where files go through the Shiny server (used by the fledgling example app, P5), and object-storage-style stores (S3 or compatible), where the browser uploads directly. The storage interface functions are in P1 and the upload retry design is in P3.
 - How the S3-compatible media adapter is tested in CI (for example MinIO). The local folder media store covers the media contract tests without any service (P9).
 - How the browser handles iPad storage limits and eviction for queued files.
 - Size and format limits, other than photo dimensions.
