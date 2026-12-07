@@ -11,7 +11,7 @@ Decisions are prefixed `P` (package) or `B` (Bird Lab).
 
 ## Overview
 
-birdbandeR is a toolset for building Shiny app front-ends for entering bird banding data in the field. birdbandeR is NOT a Shiny app. It exports functions that can be used to create a Shiny app for bird banding operations. These functions provide standard methods for any bird banding app to interact with a backend storage system. This reduces the burden for individual banding operations to develop end-to-end data entry app + backend solutions.
+birdbandeR is a toolset for building Shiny app front-ends for entering bird banding data in the field. birdbandeR is NOT a Shiny app, and it does not dictate the form of the UI. The host app owns layout, pages, and navigation. The package exports building blocks the host app assembles: Shiny modules, UI factory functions, and a storage interface. These provide standard methods for any bird banding app to interact with a backend storage system. This reduces the burden for individual banding operations to develop end-to-end data entry app + backend solutions.
 
 Reporting and analysis are out of scope and will be handled by a separate reporting app, except for generating a summary of the session after it is complete.
 
@@ -20,7 +20,7 @@ The front-end is agnostic to the backend (the storage system), and is parametriz
 ```mermaid
 flowchart LR
   subgraph Package[birdbandeR package]
-    UI[Shiny modules + validation config] --> I{{Storage interface}}
+    UI[Shiny modules + UI factory functions] --> I{{Storage interface}}
     I --> PQ[Parquet adapter]
     I --> DB[DBI adapter]
     I --> API[REST API adapter]
@@ -37,7 +37,7 @@ flowchart LR
   API --> APIB
   OT --> OTB
   subgraph BL[Bird Lab deployment]
-    APP[Bird Lab app: config + run_app] --> UI
+    APP[Bird Lab app: own layout + config] --> UI
     DBB -->|read-only role| R[Reporting app]
   end
 ```
@@ -83,6 +83,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 
 | Not in the package |
 |---|
+| UI layout, pages, and navigation (the host app decides) |
 | App hosting and deployment |
 | App authentication (each operation supplies its own) |
 | Operation-specific schemas, roles, and infrastructure |
@@ -190,11 +191,12 @@ Multi-valued fields are out of scope for v1.
 
 **Status:** **CONFIRMED**
 
-- Export Shiny modules (UI and server) and a `run_app(storage_adapter, config)` entry point.
+- Export Shiny modules (UI and server pairs, for example session selection, record entry, record list, session summary) that the host app places in its own layout. There is no `run_app()` entry point.
+- Modules communicate through explicit arguments and return values, with no hidden shared state. They take reactives (config, storage adapter, active session) and return reactives (for example the saved record or selected session), and the host app wires them together.
 - Test operation configuration file
 - Storage adapters
 - Contract tests for storage adapters
-- Provide a thin example app named "fledgling". The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is enabled in the example app and uses the local folder media store. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
+- Provide a thin example app named "fledgling", which is the reference layout showing how to assemble the modules into an app. The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is enabled in the example app and uses the local folder media store. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
 
 ### P6. Configuration format
 
@@ -205,7 +207,7 @@ Multi-valued fields are out of scope for v1.
 - A top-level `config_version` field is required, to support later schema evolution.
 - v1 validation rules are declarative and per-field (for example `type`, `required`, `min`, `max`, `choices`). Cross-field rules and embedded R expressions are out of scope for v1.
 - The schema declares each field's type, and string codes (such as species codes) must be quoted, to avoid YAML type coercion.
-- The package provides UI factory functions that read each field's definition from the YAML and return the matching Shiny input (for example text, numeric, select, date-time), with that field's validation applied. The pages and field order are also defined in the config. App developers are not constrained to these UI inputs; they can create their own.
+- The package provides UI factory functions that read each field's definition from the YAML and return the matching Shiny input (for example text, numeric, select, date-time), with that field's validation applied. The config defines fields and, optionally, a field order or grouping hint. It does not define pages or layout; the host app arranges the inputs. App developers are not constrained to these UI inputs; they can create their own.
 
 **Decided:**
 
@@ -215,7 +217,8 @@ Multi-valued fields are out of scope for v1.
 
 **OPEN:**
 
-- The config's schema for placement in the UI and conditional visibility.
+- The schema for the optional field order or grouping hint, and conditional visibility.
+- The exact list of modules and each module's arguments and return values.
 - How the factory functions map field types to inputs, and how the generated inputs work on iPad (touch-friendly widgets, time entry instead of free text).
 
 ### P7. Testing
