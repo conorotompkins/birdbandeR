@@ -114,13 +114,13 @@ Implementation options for the interface: S3 generics dispatching on a storage a
 Built-in storage adapters, in order:
 
 1. **Parquet** (local path or S3, via arrow). This is the current behavior.
-2. **DBI**, covering SQLite, DuckDB, and Postgres with one implementation using `INSERT ... ON CONFLICT DO UPDATE`.
+2. **{DBI}**, covering SQLite, DuckDB, and Postgres with one implementation using `INSERT ... ON CONFLICT DO UPDATE`.
 
 Other systems (REST API, Google Sheets, pins, and so on) can be added by implementing the same functions.
 
-Built-in adapters may also provide an optional helper that creates the backend structure from the config (for example `create_tables(config)` for DBI). It is a convenience only. An operation with its own schema, such as Bird Lab, can ignore it and rely on `check_schema()`.
+Built-in adapters may also provide an optional helper that creates the backend structure from the config (for example `create_tables(config)` for {DBI}). It is a convenience only. An operation with its own schema, such as Bird Lab, can ignore it and rely on `check_schema()`.
 
-A single shared contract test suite (testthat) runs against every storage adapter, using a config. It covers upserting twice without duplicates, listing by session, round-tripping column types, round-tripping every field the config declares, and `check_schema()` reporting a missing or mistyped field. Adopters who write their own storage adapter can run it to check their work.
+A single shared contract test suite ({testthat}) runs against every storage adapter, using a config. It covers upserting twice without duplicates, listing by session, round-tripping column types, round-tripping every field the config declares, and `check_schema()` reporting a missing or mistyped field. Adopters who write their own storage adapter can run it to check their work.
 
 Refresh: the interface should let the app trigger a refresh after its own saves. Polling (`reactiveFileReader()` today) is optional and specific to the storage adapter.
 
@@ -131,7 +131,7 @@ Refresh: the interface should let the app trigger a refresh after its own saves.
 - `session_id` and banding record IDs are UUIDs.
 - Writes are upserts keyed on UUID, so retrying after a disconnect cannot create duplicates.
 - Records carry created and updated timestamps in UTC.
-- Banding records are stored one row per session + bird.
+- Banding records are stored one row per session + bird banding instance.
 
 ### P3. Browser cache scope
 
@@ -191,7 +191,7 @@ Multi-valued fields are out of scope for v1.
 - Test operation configuration file
 - Storage adapters
 - Contract tests for storage adapters
-- Provide a thin example app named "fledgling", which is the reference layout showing how to assemble the modules into an app. The example app uses SQLite (via `RSQLite`) through the DBI storage adapter, so it runs locally and needs no external services. Media is enabled in the example app and uses the local folder media store. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
+- Provide a thin example app named "fledgling", which is the reference layout showing how to assemble the modules into an app. The example app uses SQLite (via `{RSQLite}`) through the DBI storage adapter, so it runs locally and needs no external services. Media is enabled in the example app and uses the local folder media store. It serves as a demo for adopters and as a fixture for testing the storage interface and Shiny modules against a realistic backend.
 
 ### P6. Configuration format
 
@@ -238,7 +238,7 @@ End-to-end tests run in desktop Chrome in CI. iPad behavior (touch input, camera
 
 ### P8. Media (images and audio)
 
-**Status:** proposed
+**Status:** decided in principle, implementation **OPEN**
 
 Banding operations may want to attach photos of captured birds and audio notes. Media is optional in two ways:
 
