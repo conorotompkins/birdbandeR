@@ -90,7 +90,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 
 **Status:** **CONFIRMED**
 
-Terminology: the *backend* is the storage system itself (Postgres, Parquet files, and so on). A *storage adapter* is the set of R functions that interface with one backend. The app never reads or writes a backend directly; it calls the storage interface, and the adapter translates those calls for its backend (for example, Postgres via {DBI}).
+Terminology: the backend is the storage system itself (Postgres, Parquet files, and so on). A storage adapter is the set of R functions that interface with one backend. The app never reads or writes a backend directly; it calls the storage interface, and the adapter translates those calls for its backend (for example, Postgres via {DBI}).
 
 The storage interface is a set of functions that every storage adapter implements. These include (not an exhaustive list):
 
@@ -103,7 +103,7 @@ The storage interface is a set of functions that every storage adapter implement
 #### Contract:
 
 - The backend schema must match the declared config (see P4). `check_schema(config)` compares the fields the config declares (core columns plus configured measurements, with types and required or optional) against the backend. It returns the list of mismatches (missing fields, wrong types), and the app calls it at startup and refuses to start if there are any. It never changes the backend.
-- Reads and writes cover exactly the fields the config declares. How they are laid out in the backend is up to the storage adapter.
+- The config is the source of truth. Reads and writes cover exactly the fields the config declares, and an adapter needs only the config to interface with its backend. The operator builds the backend to match the config, not the other way around.
 - Records and sessions are identified by UUID (see P2).
 - `upsert_*` is idempotent: writing the same UUID twice results in one row.
 - Reads return a tibble.
@@ -160,9 +160,9 @@ The schema has two layers:
 
 The package is designed around a configuration object for the measurements, not a hard-coded schema. Bird Lab is the reference customer, so the first configuration is Bird Lab's measurements. Supporting other operations' measurements beyond Bird Lab is planned for after v1.
 
-**Contract between the config and the backend:** the contract is logical, not physical. The YAML config is the single source of truth for which fields exist and their types. The person who sets up a backend is responsible for making its schema match the config. The package does not own table definitions or migrations. It enforces the match with `check_schema(config)` (see P1), which runs at startup and fails fast on a mismatch.
+**Contract between the config and the backend:** the contract is logical, not physical. The YAML config is the single source of truth for which fields exist and their types. The operator defines the config first, then sets up a backend whose schema matches it. Storage adapters need only the config to interface with that backend. The package does not own table definitions or migrations. It enforces the match with `check_schema(config)` (see P1), which runs at startup and fails fast on a mismatch.
 
-How the measurements are laid out in a backend is each storage adapter's choice, as long as every declared field round-trips (survives read/write). Examples: a JSON column, one column per measurement, or a long-format measurements table. When the config changes (a new measurement or a new `config_version`), the backend must be migrated by whoever runs it, and `check_schema()` reports the drift.
+Each storage adapter maps the config's declared fields to its backend and must round-trip every field (survive read/write). The mapping is derived from the config alone. Examples: a JSON column, one column per measurement, or a long-format measurements table. When the config changes (a new measurement or a new `config_version`), the operator must migrate the backend to match, and `check_schema()` reports the drift.
 
 **Decided:**
 
