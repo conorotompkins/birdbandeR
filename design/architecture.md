@@ -1,18 +1,14 @@
-# Architecture
+# Package Architecture
 
 Status: draft. Items marked **OPEN** are undecided.
 
-This document has two parts:
-
-- **Part 1: Package architecture.** The `birdbandeR` R package, which any bird banding operation can adopt and point at its own storage.
-
 ## Overview
 
-birdbandeR is a toolset for building Shiny app front-ends for entering bird banding data in the field. birdbandeR is NOT a Shiny app, and it does not dictate the form of the UI. The host app owns layout, pages, and navigation. The package exports building blocks the host app assembles: Shiny modules, UI factory functions, and a storage interface. These provide standard methods for any bird banding app to interact with a backend storage system. This reduces the burden for individual banding operations to develop end-to-end data entry app + backend solutions.
+{birdbandeR} is a toolset for building Shiny app front-ends for entering bird banding data in the field. birdbandeR is NOT a Shiny app, and it does not dictate the form of the UI. The Shiny app front-end owns the layout, pages, and navigation. {birdbandeR} exports building blocks that the host app can optionally use (Shiny modules, UI factory functions, and a storage interface). These provide standard methods for any bird banding app to interact with a backend storage system. This reduces the burden for individual banding operations to develop end-to-end data entry app + backend solutions.
 
 Reporting and analysis are out of scope and will be handled by a separate reporting app, except for generating a summary of the session after it is complete.
 
-The front-end is agnostic to the backend (the storage system), and is parametrized so that any banding operation can adopt it (see the README). The Bird Lab app and backend are being developed in parallel with birdbandeR, as the reference deployment.
+The front-end is agnostic to the backend (the storage system), and is parametrized so that any banding operation can adopt it. The Bird Lab app and backend are being developed in parallel with {birdbandeR}, as the reference deployment.
 
 ```mermaid
 flowchart LR
@@ -57,9 +53,9 @@ flowchart LR
 | Adoption | Any bird banding operation can adopt the package and point it at its own storage. |
 | Storage | Records can be stored in a variety of storage systems, not only one. |
 | Configuration | Fields and validation rules are parametrized per operation (issue #33). |
-| Devices | The UI must work on laptops and in iPad browsers. |
+| Devices | The UI must work on laptops and in tablet (iPad) browsers. |
 | Concurrency | One user enters data for a given session. Real-time multi-user conflict handling is not required. |
-| Connectivity | Hosted mode: occasional disconnections must not lose data. Local mode: fully offline data entry is supported, with data synced later (P9). |
+| Connectivity | Hosted mode: occasional disconnections must not lose data. Offline mode: fully offline data entry is supported, with data synced later (P9). |
 
 ## Assumptions
 
@@ -75,6 +71,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 | Shiny UI and server modules |
 | Validation from configuration |
 | Storage interface and built-in storage adapters, and a sync function between adapters |
+| Security and authentication for storage adapters |
 | Contract tests for storage adapters |
 | "fledgling", a Shiny app for testing and demonstration |
 
@@ -83,6 +80,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 | UI layout, pages, and navigation (the host app decides) |
 | App hosting and deployment |
 | App authentication (each operation supplies its own) |
+| Backend |
 | Operation-specific schemas, roles, and infrastructure |
 | Reporting |
 
@@ -92,7 +90,7 @@ Connectivity assumptions depend on the deployment mode (P9):
 
 **Status:** **CONFIRMED**
 
-Terminology: the *backend* is the storage system itself (Postgres, Parquet files, and so on), which knows nothing about birdbandeR. A *storage adapter* is the set of R functions that interface with one backend. The app never reads or writes a backend directly; it calls the storage interface, and the adapter translates those calls for its backend (for example, Postgres via DBI).
+Terminology: the *backend* is the storage system itself (Postgres, Parquet files, and so on). A *storage adapter* is the set of R functions that interface with one backend. The app never reads or writes a backend directly; it calls the storage interface, and the adapter translates those calls for its backend (for example, Postgres via {DBI}).
 
 The storage interface is a set of functions that every storage adapter implements. These include (not an exhaustive list):
 
