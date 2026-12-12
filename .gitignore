@@ -49,5 +49,8 @@ po/*~
 rsconnect/
 .Rproj.user
 
+# posit
+.posit/assistant/settings.json
+
 #test data
 test_data/
