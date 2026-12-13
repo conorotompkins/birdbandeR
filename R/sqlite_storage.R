@@ -6,3 +6,40 @@ sqlite_storage <- function(path) {
     class = "sqlite_storage"
   )
 }
+
+create_sqlite_schema <- function(storage) {
+  schema <- reference_schema()
+  con <- storage$con
+
+  create_table <- function(con, table_name, fields) {
+    primary_key <- switch(
+      table_name,
+      sessions = "session_id",
+      records = "record_id",
+      stop("Unknown table: ", table_name)
+    )
+
+    columns <- paste(
+      DBI::dbQuoteIdentifier(con, fields$field),
+      fields$sqlite_type,
+      ifelse(fields$required, "NOT NULL", ""),
+      ifelse(fields$field == primary_key, "PRIMARY KEY", "")
+    )
+
+    column_sql <- paste(columns, collapse = ", ")
+
+    sql <- paste0(
+      "CREATE TABLE IF NOT EXISTS ",
+      DBI::dbQuoteIdentifier(con, table_name),
+      " (",
+      column_sql,
+      ")"
+    )
+    DBI::dbExecute(con, sql)
+  }
+
+  create_table(con, "sessions", schema$session)
+  create_table(con, "records", schema$record)
+
+  invisible(storage)
+}
