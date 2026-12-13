@@ -173,3 +173,19 @@ test_that("UUIDs and timestamps are required", {
     0
   )
 })
+
+test_that("label values are present and not empty", {
+  expect_equal(
+    reference_schema()$session |>
+      filter(is.na(label) | label == "") |>
+      nrow(),
+    0
+  )
+
+  expect_equal(
+    reference_schema()$record |>
+      filter(is.na(label) | label == "") |>
+      nrow(),
+    0
+  )
+})
