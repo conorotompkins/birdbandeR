@@ -1,0 +1,9 @@
+# Writing code
+
+- Use tidyverse packages and syntax by default. Only use base R if there is a significant benefit in terms of performance or readability.
+
+# git development practices
+
+- Always do work on a feature/fix branch, never on main
+- When you make commit/PR messages, make them very terse and succinct
+- Work on one issue per branch. Call out when a branch is going beyond the issue.
