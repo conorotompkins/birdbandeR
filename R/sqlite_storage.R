@@ -43,3 +43,13 @@ create_sqlite_schema <- function(storage) {
 
   invisible(storage)
 }
+
+list_sessions.sqlite_storage <- function(storage) {
+  sql <- "SELECT session_id, session_name, location, bander, session_notes,
+       start_at, created_at, updated_at, created_by
+FROM sessions
+ORDER BY created_at, session_id"
+
+  DBI::dbGetQuery(storage$con, sql) |>
+    tibble::as_tibble()
+}
