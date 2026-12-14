@@ -50,6 +50,24 @@ list_sessions.sqlite_storage <- function(storage) {
 FROM sessions
 ORDER BY created_at, session_id"
 
-  DBI::dbGetQuery(storage$con, sql) |>
+  result <- DBI::dbGetQuery(storage$con, sql) |>
     tibble::as_tibble()
+
+  timestamp_cols <- reference_schema()$session |>
+    dplyr::filter(r_type == "POSIXct") |>
+    dplyr::pull(field)
+
+  convert_timestamp <- function(x) {
+    as.POSIXct(
+      x,
+      format = "%Y-%m-%dT%H:%M:%OSZ",
+      tz = "UTC"
+    )
+  }
+
+  result |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      convert_timestamp
+    ))
 }

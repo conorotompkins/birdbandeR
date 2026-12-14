@@ -79,3 +79,64 @@ test_that("schema creation can run more than once", {
     c("sessions", "records")
   )
 })
+
+test_that("fresh schema returns a zero-row tibble with the expected columns", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+
+  create_sqlite_schema(storage)
+  result <- list_sessions(storage)
+
+  expect_s3_class(result, "tbl_df")
+  expect_identical(nrow(result), 0L)
+  expect_identical(names(result), reference_schema()$session$field)
+})
+
+test_that("inserted sessions return in deterministic order", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+
+  create_sqlite_schema(storage)
+
+  sessions <- tibble::tibble(
+    session_id = c("later", "earlier"),
+    session_name = c("Later", "Earlier"),
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = "2024-01-01T08:00:00Z",
+    created_at = c(
+      "2024-01-02T08:00:00Z",
+      "2024-01-01T08:00:00Z"
+    ),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  DBI::dbAppendTable(storage$con, "sessions", sessions)
+
+  expect_identical(
+    list_sessions(storage)$session_id,
+    c("earlier", "later")
+  )
+})
+
+test_that("all columns have expected R type", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+
+  create_sqlite_schema(storage)
+
+  result <- list_sessions(storage)
+
+  actual_types <- purrr::map_chr(
+    result,
+    \(column) class(column)[[1]]
+  )
+
+  expected_types <- reference_schema()$session$r_type
+
+  expected_types <- setNames(expected_types, reference_schema()$session$field)
+
+  expect_identical(actual_types, expected_types)
+})
