@@ -136,3 +136,52 @@ upsert_session.sqlite_storage <- function(storage, session) {
   list_sessions(storage) |>
     dplyr::filter(session_id == session$session_id)
 }
+
+#' @exportS3Method
+list_records.sqlite_storage <- function(storage, session_id) {
+  sql <- "
+    SELECT
+      record_id,
+      session_id,
+      net_id,
+      captured_at,
+      retriever,
+      band_number,
+      species_code,
+      wing_chord,
+      tarsus,
+      weight,
+      notes,
+      created_at,
+      updated_at,
+      created_by
+    FROM records
+    WHERE session_id = ?
+    ORDER BY created_at, record_id
+  "
+
+  result <- DBI::dbGetQuery(
+    storage$con,
+    sql,
+    params = list(session_id)
+  ) |>
+    tibble::as_tibble()
+
+  timestamp_cols <- reference_schema()$record |>
+    dplyr::filter(r_type == "POSIXct") |>
+    dplyr::pull(field)
+
+  convert_timestamp <- function(x) {
+    as.POSIXct(
+      x,
+      format = "%Y-%m-%dT%H:%M:%OSZ",
+      tz = "UTC"
+    )
+  }
+
+  result |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      convert_timestamp
+    ))
+}

@@ -33,3 +33,16 @@ list_sessions <- function(storage) {
 upsert_session <- function(storage, session) {
   UseMethod("upsert_session")
 }
+
+#' List banding records from a session
+#'
+#' @param storage
+#' @param session_id
+#'
+#' @returns A tibble containing the banding records for the specified session
+#'
+#' @export
+#' @examples
+list_records <- function(storage, session_id) {
+  UseMethod("list_records")
+}

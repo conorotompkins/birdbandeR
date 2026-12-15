@@ -194,3 +194,91 @@ test_that("upserting an existing session ID updates without duplication", {
   expect_equal(nrow(result), 1)
   expect_equal(result$session_name, "Test change")
 })
+
+test_that("list_records returns a tibble of records for the correct session", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_id = "session-1",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  record <- tibble::tibble(
+    record_id = "1234",
+    session_id = session$session_id,
+    net_id = "A",
+    captured_at = "2026-12-15T16:42:00Z",
+    retriever = "Nick",
+    band_number = "4567",
+    species_code = "BCCH",
+    wing_chord = 1,
+    tarsus = 2,
+    weight = 10,
+    notes = "test record",
+    created_at = "2026-12-15T16:42:00Z",
+    updated_at = created_at,
+    created_by = "Admin"
+  )
+
+  expected_record <- record |>
+    dplyr::mutate(dplyr::across(
+      c(captured_at, created_at, updated_at),
+      \(x) as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+    ))
+
+  upsert_session(storage, session)
+
+  DBI::dbAppendTable(storage$con, "records", record)
+
+  result <- list_records(storage, session$session_id)
+
+  expect_equal(result, expected_record)
+
+  # test that list_records filters by session_id
+  # add second session and record
+  session2 <- tibble::tibble(
+    session_id = "session-2",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  record2 <- tibble::tibble(
+    record_id = "0987",
+    session_id = session2$session_id,
+    net_id = "A",
+    captured_at = "2026-12-15T16:42:00Z",
+    retriever = "Nick",
+    band_number = "4567",
+    species_code = "BCCH",
+    wing_chord = 1,
+    tarsus = 2,
+    weight = 10,
+    notes = "test record",
+    created_at = "2026-12-15T16:42:00Z",
+    updated_at = created_at,
+    created_by = "Admin"
+  )
+
+  upsert_session(storage, session2)
+
+  DBI::dbAppendTable(storage$con, "records", record2)
+
+  result2 <- list_records(storage, session_id = "session-2")
+
+  expect_equal(result2$record_id, "0987")
+})
