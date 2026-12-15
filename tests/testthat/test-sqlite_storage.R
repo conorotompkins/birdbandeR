@@ -140,3 +140,57 @@ test_that("all columns have expected R type", {
 
   expect_identical(actual_types, expected_types)
 })
+
+test_that("upsert_session inserts and returns a session", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_id = "session-1",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  result <- upsert_session(storage, session)
+
+  expect_equal(result, session)
+  expect_equal(list_sessions(storage), session)
+})
+
+test_that("upserting an existing session ID updates without duplication", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_id = "session-1",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  upsert_session(storage, session)
+
+  updated_session <- session |>
+    dplyr::mutate(session_name = "Test change")
+
+  upsert_session(storage, updated_session)
+
+  result <- list_sessions(storage) |>
+    dplyr::filter(session_id == "session-1")
+
+  expect_equal(nrow(result), 1)
+  expect_equal(result$session_name, "Test change")
+})

@@ -44,6 +44,7 @@ create_sqlite_schema <- function(storage) {
   invisible(storage)
 }
 
+#' @exportS3Method
 list_sessions.sqlite_storage <- function(storage) {
   sql <- "SELECT session_id, session_name, location, bander, session_notes,
        start_at, created_at, updated_at, created_by
@@ -70,4 +71,51 @@ ORDER BY created_at, session_id"
       dplyr::all_of(timestamp_cols),
       convert_timestamp
     ))
+}
+
+#' @exportS3Method
+upsert_session.sqlite_storage <- function(storage, session) {
+  timestamp_cols <- reference_schema()$session |>
+    dplyr::filter(r_type == "POSIXct") |>
+    dplyr::pull(field)
+
+  session <- session |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+    ))
+
+  # excluded.* means "the value from the attempted insert"
+  sql <- "
+    INSERT INTO sessions (
+      session_id,
+      session_name,
+      location,
+      bander,
+      session_notes,
+      start_at,
+      created_at,
+      updated_at,
+      created_by
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(session_id) DO UPDATE SET
+      session_name = excluded.session_name,
+      location = excluded.location,
+      bander = excluded.bander,
+      session_notes = excluded.session_notes,
+      start_at = excluded.start_at,
+      created_at = excluded.created_at,
+      updated_at = excluded.updated_at,
+      created_by = excluded.created_by
+  "
+
+  DBI::dbExecute(
+    storage$con,
+    sql,
+    params = unname(as.list(session))
+  )
+
+  list_sessions(storage) |>
+    dplyr::filter(session_id == session$session_id)
 }

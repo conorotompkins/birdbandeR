@@ -11,3 +11,16 @@
 list_sessions <- function(storage) {
   UseMethod("list_sessions")
 }
+
+#' Insert or update a banding session
+#'
+#' Inserts a new session or updates the session with the same `session_id`.
+#'
+#' @param storage A storage adapter.
+#' @param session A one-row tibble containing all session fields.
+#'
+#' @return A one-row tibble containing the stored session.
+#' @export
+upsert_session <- function(storage, session) {
+  UseMethod("upsert_session")
+}
