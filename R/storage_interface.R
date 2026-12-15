@@ -8,6 +8,15 @@
 # Inserts a new session_id or updates the existing row.
 # Returns the stored session as a one-row tibble.
 
+#' List banding sessions
+#'
+#' Returns all stored sessions in deterministic order by creation time and
+#' session ID.
+#'
+#' @param storage A storage adapter.
+#'
+#' @return A tibble with zero or more sessions.
+#' @export
 list_sessions <- function(storage) {
   UseMethod("list_sessions")
 }

@@ -1,3 +1,12 @@
+#' Create a SQLite storage adapter
+#'
+#' Opens a SQLite database connection and enables foreign-key enforcement.
+#'
+#' @param path Path to the SQLite database file.
+#'
+#' @return A SQLite storage adapter. Close its connection with
+#'   `DBI::dbDisconnect(storage$con)` when finished.
+#' @export
 sqlite_storage <- function(path) {
   con <- DBI::dbConnect(RSQLite::SQLite(), dbname = path)
   DBI::dbExecute(con, "PRAGMA foreign_keys = ON")
@@ -7,6 +16,14 @@ sqlite_storage <- function(path) {
   )
 }
 
+#' Create the reference SQLite tables
+#'
+#' Creates the `sessions` and `records` tables if they do not already exist.
+#'
+#' @inheritParams upsert_session
+#'
+#' @return The storage adapter, invisibly.
+#' @export
 create_sqlite_schema <- function(storage) {
   schema <- reference_schema()
   con <- storage$con

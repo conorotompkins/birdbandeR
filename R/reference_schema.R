@@ -1,3 +1,11 @@
+#' Describe the reference database schema
+#'
+#' Returns the fields, labels, R types, SQLite types, and required status for
+#' banding sessions and records.
+#'
+#' @return A list with `session` and `record` tibbles. Each tibble describes
+#'   the fields in its corresponding database table.
+#' @export
 reference_schema <- function() {
   list(
     session = tibble::tibble(

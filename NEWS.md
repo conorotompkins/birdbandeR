@@ -1,0 +1,7 @@
+# birdbandeR (development version)
+
+* Added `create_sqlite_schema()` to create the reference `sessions` and `records` tables (#59).
+* Added `list_sessions()` to read sessions in deterministic order (#59).
+* Added `reference_schema()` to declare session and record fields, types, labels, and required status (#58).
+* Added `sqlite_storage()` to open SQLite storage with foreign-key enforcement (#59).
+* Added `upsert_session()` for inserting or updating sessions by `session_id` (#59).

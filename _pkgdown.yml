@@ -1,0 +1,12 @@
+url: https://conorotompkins.github.io/birdbandeR/
+
+reference:
+  - title: Schema
+    contents:
+      - reference_schema
+  - title: Storage
+    contents:
+      - sqlite_storage
+      - create_sqlite_schema
+      - list_sessions
+      - upsert_session
