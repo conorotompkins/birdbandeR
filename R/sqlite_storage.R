@@ -198,6 +198,34 @@ upsert_record.sqlite_storage <- function(storage, record) {
       \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
     ))
 
+  # emit error if function tries to update immutable fields
+  existing <- DBI::dbGetQuery(
+    storage$con,
+    "
+    SELECT session_id, created_at, created_by
+    FROM records
+    WHERE record_id = ?
+    ",
+    params = list(record$record_id)
+  )
+
+  immutable_fields <- c("session_id", "created_at", "created_by")
+
+  if (nrow(existing) == 1L) {
+    fields_match <- purrr::map_lgl(
+      immutable_fields,
+      \(field) identical(existing[[field]], record[[field]])
+    )
+
+    if (!all(fields_match)) {
+      changed_fields <- immutable_fields[!fields_match]
+      rlang::abort(paste0(
+        "Cannot update immutable record fields: ",
+        paste(changed_fields, collapse = ", ")
+      ))
+    }
+  }
+
   # excluded.* means "the value from the attempted insert"
   sql <- "
     INSERT INTO records (

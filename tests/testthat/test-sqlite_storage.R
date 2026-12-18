@@ -402,3 +402,59 @@ test_that("upserting an existing record ID updates without duplication", {
   expect_identical(rows_before, rows_after)
   expect_identical(result_updated$net_id, "B")
 })
+
+test_that("`session_id`, `created_at`, and `created_by` are immutable", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_id = "session-1",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  upsert_session(storage, session)
+
+  record <- tibble::tibble(
+    record_id = "1234",
+    session_id = session$session_id,
+    net_id = "A",
+    captured_at = as.POSIXct("2026-12-15T16:42:00Z", tz = "UTC"),
+    retriever = "Nick",
+    band_number = "4567",
+    species_code = "BCCH",
+    wing_chord = 1,
+    tarsus = 2,
+    weight = 10,
+    notes = "test record",
+    created_at = as.POSIXct("2026-12-15T16:42:00Z", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "Admin"
+  )
+
+  result <- upsert_record(storage, record)
+
+  result_updated <- result |>
+    dplyr::mutate(
+      session_id = "1",
+      created_at = as.POSIXct("2026-12-16T00:00:00Z", tz = "UTC"),
+      created_by = "Someone else"
+    )
+
+  expect_snapshot(
+    upsert_record(storage, result_updated),
+    error = TRUE
+  )
+
+  expect_identical(
+    list_records(storage, session_id = record$session_id),
+    result
+  )
+})
