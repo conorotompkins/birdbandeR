@@ -121,7 +121,7 @@ test_that("inserted sessions return in deterministic order", {
   )
 })
 
-test_that("all columns have expected R type", {
+test_that("all session columns have expected R type", {
   storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
   on.exit(DBI::dbDisconnect(storage$con))
 
