@@ -282,3 +282,27 @@ test_that("list_records returns a tibble of records for the correct session", {
 
   expect_equal(result2$record_id, "0987")
 })
+
+test_that("list_records returns a tibble with 0 rows when session has no records", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_id = "session-1",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  upsert_session(storage, session)
+
+  result <- list_records(storage, session_id = "session-1")
+  expect_s3_class(result, "tbl_df")
+  expect_identical(nrow(result), 0L)
+})
