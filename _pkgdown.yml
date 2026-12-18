@@ -10,3 +10,4 @@ reference:
       - create_sqlite_schema
       - list_sessions
       - upsert_session
+      - list_records
