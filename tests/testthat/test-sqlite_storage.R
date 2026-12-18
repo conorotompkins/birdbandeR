@@ -548,3 +548,50 @@ test_that("NAs in records survive round trip", {
   expect_identical(stored, record)
   expect_identical(retrieved, record)
 })
+
+test_that("records with unknown session_id are rejected", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_id = "session-1",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  upsert_session(storage, session)
+
+  record <- tibble::tibble(
+    record_id = "1234",
+    session_id = "session-2",
+    net_id = "A",
+    captured_at = as.POSIXct("2026-12-15T16:42:00Z", tz = "UTC"),
+    retriever = "Nick",
+    band_number = "4567",
+    species_code = "BCCH",
+    wing_chord = NA_real_,
+    tarsus = NA_real_,
+    weight = NA_real_,
+    notes = NA_character_,
+    created_at = as.POSIXct("2026-12-15T16:42:00Z", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "Admin"
+  )
+
+  expect_error(
+    upsert_record(storage, record),
+    "FOREIGN KEY constraint failed"
+  )
+
+  expect_identical(
+    nrow(list_records(storage, "session-2")),
+    0L
+  )
+})

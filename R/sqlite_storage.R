@@ -45,13 +45,21 @@ create_sqlite_schema <- function(storage) {
 
     column_sql <- paste(columns, collapse = ", ")
 
+    foreign_key <- if (table_name == "records") {
+      ", FOREIGN KEY (session_id) REFERENCES sessions(session_id)"
+    } else {
+      ""
+    }
+
     sql <- paste0(
       "CREATE TABLE IF NOT EXISTS ",
       DBI::dbQuoteIdentifier(con, table_name),
       " (",
       column_sql,
+      foreign_key,
       ")"
     )
+
     DBI::dbExecute(con, sql)
   }
 
