@@ -305,4 +305,5 @@ test_that("list_records returns a tibble with 0 rows when session has no records
   result <- list_records(storage, session_id = "session-1")
   expect_s3_class(result, "tbl_df")
   expect_identical(nrow(result), 0L)
+  expect_identical(names(result), reference_schema()$record$field)
 })
