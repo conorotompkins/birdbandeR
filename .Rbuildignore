@@ -4,3 +4,11 @@
 ^\.Rproj\.user$
 ^LICENSE\.md$
 ^design$
+^test_data$
+^.posit$
+^AGENTS.md$
+^_pkgdown.yml$
+^prep$
+^server.R$
+^ui.r$
+^test_data$

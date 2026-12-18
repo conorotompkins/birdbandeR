@@ -6,8 +6,13 @@
 \usage{
 list_records(storage, session_id)
 }
+\arguments{
+\item{storage}{A storage adapter.}
+
+\item{session_id}{The ID of the banding session.}
+}
 \value{
-A tibble containing the banding records for the specified session
+A tibble containing the banding records for the specified session.
 }
 \description{
 List banding records from a session

@@ -80,8 +80,8 @@ ORDER BY created_at, session_id"
     tibble::as_tibble()
 
   timestamp_cols <- reference_schema()$session |>
-    dplyr::filter(r_type == "POSIXct") |>
-    dplyr::pull(field)
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
 
   convert_timestamp <- function(x) {
     as.POSIXct(
@@ -101,8 +101,8 @@ ORDER BY created_at, session_id"
 #' @exportS3Method
 upsert_session.sqlite_storage <- function(storage, session) {
   timestamp_cols <- reference_schema()$session |>
-    dplyr::filter(r_type == "POSIXct") |>
-    dplyr::pull(field)
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
 
   session <- session |>
     dplyr::mutate(dplyr::across(
@@ -142,7 +142,7 @@ upsert_session.sqlite_storage <- function(storage, session) {
   )
 
   list_sessions(storage) |>
-    dplyr::filter(session_id == session$session_id)
+    dplyr::filter(.data$session_id == session$session_id)
 }
 
 #' @exportS3Method
@@ -176,8 +176,8 @@ list_records.sqlite_storage <- function(storage, session_id) {
     tibble::as_tibble()
 
   timestamp_cols <- reference_schema()$record |>
-    dplyr::filter(r_type == "POSIXct") |>
-    dplyr::pull(field)
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
 
   convert_timestamp <- function(x) {
     as.POSIXct(
@@ -197,8 +197,8 @@ list_records.sqlite_storage <- function(storage, session_id) {
 #' @exportS3Method
 upsert_record.sqlite_storage <- function(storage, record) {
   timestamp_cols <- reference_schema()$record |>
-    dplyr::filter(r_type == "POSIXct") |>
-    dplyr::pull(field)
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
 
   record <- record |>
     dplyr::mutate(dplyr::across(
@@ -273,5 +273,5 @@ upsert_record.sqlite_storage <- function(storage, record) {
   )
 
   list_records(storage, session_id = record$session_id) |>
-    dplyr::filter(record_id == record$record_id)
+    dplyr::filter(.data$record_id == record$record_id)
 }

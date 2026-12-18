@@ -1,13 +1,17 @@
 Package: birdbandeR
 Title: Bird Banding UI
 Version: 0.0.0.9000
+Depends:
+    R (>= 4.1.0)
 Imports:
     DBI,
     RSQLite,
     tibble,
     purrr,
     dplyr,
-    rlang
+    rlang,
+    shiny,
+    arrow
 Authors@R: 
     person("Conor", "Tompkins", , "conorotompkins@gmail.com", role = c("aut", "cre"))
 Description: An R Shiny app for use as a front-end for data entry and validation for bird banding operations.
