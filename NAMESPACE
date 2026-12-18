@@ -2,10 +2,12 @@
 
 S3method(list_records,sqlite_storage)
 S3method(list_sessions,sqlite_storage)
+S3method(upsert_record,sqlite_storage)
 S3method(upsert_session,sqlite_storage)
 export(create_sqlite_schema)
 export(list_records)
 export(list_sessions)
 export(reference_schema)
 export(sqlite_storage)
+export(upsert_record)
 export(upsert_session)

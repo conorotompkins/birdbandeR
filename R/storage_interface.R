@@ -46,3 +46,16 @@ upsert_session <- function(storage, session) {
 list_records <- function(storage, session_id) {
   UseMethod("list_records")
 }
+
+#' Insert or update a banding record
+#'
+#' Inserts a new record or updates the record with the same `record_id`. `session_id`, `created_at`, and `created_by` are immutable.
+#'
+#' @param storage A storage adapter.
+#' @param record A one-row tibble containing all record fields.
+#'
+#' @return A one-row tibble containing the stored record.
+#' @export
+upsert_record <- function(storage, record) {
+  UseMethod("upsert_record")
+}

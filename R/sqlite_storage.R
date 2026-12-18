@@ -185,3 +185,57 @@ list_records.sqlite_storage <- function(storage, session_id) {
       convert_timestamp
     ))
 }
+
+#' @exportS3Method
+upsert_record.sqlite_storage <- function(storage, record) {
+  timestamp_cols <- reference_schema()$record |>
+    dplyr::filter(r_type == "POSIXct") |>
+    dplyr::pull(field)
+
+  record <- record |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+    ))
+
+  # excluded.* means "the value from the attempted insert"
+  sql <- "
+    INSERT INTO records (
+      record_id,
+      session_id,
+      net_id,
+      captured_at,
+      retriever,
+      band_number,
+      species_code,
+      wing_chord,
+      tarsus,
+      weight,
+      notes,
+      created_at,
+      updated_at,
+      created_by
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(record_id) DO UPDATE SET
+      net_id = excluded.net_id,
+      captured_at = excluded.captured_at,
+      retriever = excluded.retriever,
+      band_number = excluded.band_number,
+      species_code = excluded.species_code,
+      wing_chord = excluded.wing_chord,
+      tarsus = excluded.tarsus,
+      weight = excluded.weight,
+      notes = excluded.notes,
+      updated_at = excluded.updated_at
+  "
+
+  DBI::dbExecute(
+    storage$con,
+    sql,
+    params = unname(as.list(record))
+  )
+
+  list_records(storage, session_id = record$session_id) |>
+    dplyr::filter(record_id == record$record_id)
+}

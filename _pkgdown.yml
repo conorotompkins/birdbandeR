@@ -11,3 +11,4 @@ reference:
       - list_sessions
       - upsert_session
       - list_records
+      - upsert_record
