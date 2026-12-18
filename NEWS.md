@@ -5,3 +5,4 @@
 * Added `reference_schema()` to declare session and record fields, types, labels, and required status (#58).
 * Added `sqlite_storage()` to open SQLite storage with foreign-key enforcement (#59).
 * Added `upsert_session()` for inserting or updating sessions by `session_id` (#59).
+* Added `upsert_record` for inserting or updating records by `record_id` (#59).
