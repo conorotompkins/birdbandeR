@@ -379,6 +379,53 @@ test_that("upsert_record inserts and returns a record", {
   expect_identical(nrow(record), 1L)
 })
 
+test_that("upsert_record generates a UUID and UTC timestamps", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_id = "session-1",
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
+    updated_at = created_at,
+    created_by = "tester"
+  )
+
+  upsert_session(storage, session)
+
+  record <- tibble::tibble(
+    session_id = session$session_id,
+    net_id = "A",
+    captured_at = as.POSIXct("2026-12-15T16:42:00Z", tz = "UTC"),
+    retriever = "Nick",
+    band_number = "4567",
+    species_code = "BCCH",
+    wing_chord = 1,
+    tarsus = 2,
+    weight = 10,
+    notes = "test record",
+    created_by = "Admin"
+  )
+
+  result <- upsert_record(storage, record)
+
+  expect_match(
+    result$record_id,
+    "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+  )
+  expect_s3_class(result$created_at, "POSIXct")
+  expect_s3_class(result$updated_at, "POSIXct")
+  expect_false(anyNA(result$created_at))
+  expect_false(anyNA(result$updated_at))
+  expect_identical(attr(result$created_at, "tzone"), "UTC")
+  expect_identical(attr(result$updated_at, "tzone"), "UTC")
+})
+
 test_that("upserting an existing record ID updates without duplication", {
   storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
   on.exit(DBI::dbDisconnect(storage$con))

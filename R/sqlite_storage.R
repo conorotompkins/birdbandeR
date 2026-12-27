@@ -211,11 +211,25 @@ list_records.sqlite_storage <- function(storage, session_id) {
 
 #' @exportS3Method
 upsert_record.sqlite_storage <- function(storage, record) {
+  if (!"record_id" %in% names(record)) {
+    record$record_id <- uuid::UUIDgenerate()
+  }
+
+  now <- Sys.time()
+
+  if (!"created_at" %in% names(record)) {
+    record$created_at <- now
+  }
+
+  if (!"updated_at" %in% names(record)) {
+    record$updated_at <- now
+  }
   timestamp_cols <- reference_schema()$record |>
     dplyr::filter(.data$r_type == "POSIXct") |>
     dplyr::pull(.data$field)
 
   record <- record |>
+    dplyr::select(dplyr::all_of(reference_schema()$record$field)) |>
     dplyr::mutate(dplyr::across(
       dplyr::all_of(timestamp_cols),
       \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
