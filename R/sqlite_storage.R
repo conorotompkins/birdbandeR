@@ -100,11 +100,26 @@ ORDER BY created_at, session_id"
 
 #' @exportS3Method
 upsert_session.sqlite_storage <- function(storage, session) {
+  if (!"session_id" %in% names(session)) {
+    session$session_id <- uuid::UUIDgenerate()
+  }
+
+  now <- Sys.time()
+
+  if (!"created_at" %in% names(session)) {
+    session$created_at <- now
+  }
+
+  if (!"updated_at" %in% names(session)) {
+    session$updated_at <- now
+  }
+
   timestamp_cols <- reference_schema()$session |>
     dplyr::filter(.data$r_type == "POSIXct") |>
     dplyr::pull(.data$field)
 
   session <- session |>
+    dplyr::select(dplyr::all_of(reference_schema()$session$field)) |>
     dplyr::mutate(dplyr::across(
       dplyr::all_of(timestamp_cols),
       \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")

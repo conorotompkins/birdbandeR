@@ -195,6 +195,34 @@ test_that("upserting an existing session ID updates without duplication", {
   expect_equal(result$session_name, "Test change")
 })
 
+test_that("upsert_session generates a UUID and UTC timestamps", {
+  storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
+  on.exit(DBI::dbDisconnect(storage$con))
+  create_sqlite_schema(storage)
+
+  session <- tibble::tibble(
+    session_name = "Morning banding",
+    location = "Test site",
+    bander = "Test bander",
+    session_notes = NA_character_,
+    start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+    created_by = "tester"
+  )
+
+  result <- upsert_session(storage, session)
+
+  expect_match(
+    result$session_id,
+    "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+  )
+  expect_s3_class(result$created_at, "POSIXct")
+  expect_s3_class(result$updated_at, "POSIXct")
+  expect_false(anyNA(result$created_at))
+  expect_false(anyNA(result$updated_at))
+  expect_identical(attr(result$created_at, "tzone"), "UTC")
+  expect_identical(attr(result$updated_at, "tzone"), "UTC")
+})
+
 test_that("list_records returns a tibble of records for the correct session", {
   storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
   on.exit(DBI::dbDisconnect(storage$con))

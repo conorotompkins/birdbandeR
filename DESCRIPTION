@@ -11,7 +11,8 @@ Imports:
     dplyr,
     rlang,
     shiny,
-    arrow
+    arrow,
+    uuid
 Authors@R: 
     person("Conor", "Tompkins", , "conorotompkins@gmail.com", role = c("aut", "cre"))
 Description: An R Shiny app for use as a front-end for data entry and validation for bird banding operations.
