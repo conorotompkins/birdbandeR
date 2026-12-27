@@ -1,6 +1,7 @@
 # Writing code
 
-- Use tidyverse packages and syntax by default. Only use base R if there is a significant benefit in terms of performance or readability.
+- Use tidyverse packages and syntax by default. Only use base R if there is a significant benefit in terms of performance or readability. For example, instead of vapply, use purrr::map.
+- Use rlang to emit errors in functions.
 
 # git development practices
 

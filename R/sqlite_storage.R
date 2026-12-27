@@ -1,0 +1,277 @@
+#' Create a SQLite storage adapter
+#'
+#' Opens a SQLite database connection and enables foreign-key enforcement.
+#'
+#' @param path Path to the SQLite database file.
+#'
+#' @return A SQLite storage adapter. Close its connection with
+#'   `DBI::dbDisconnect(storage$con)` when finished.
+#' @export
+sqlite_storage <- function(path) {
+  con <- DBI::dbConnect(RSQLite::SQLite(), dbname = path)
+  DBI::dbExecute(con, "PRAGMA foreign_keys = ON")
+  structure(
+    list(con = con),
+    class = "sqlite_storage"
+  )
+}
+
+#' Create the reference SQLite tables
+#'
+#' Creates the `sessions` and `records` tables if they do not already exist.
+#'
+#' @inheritParams upsert_session
+#'
+#' @return The storage adapter, invisibly.
+#' @export
+create_sqlite_schema <- function(storage) {
+  schema <- reference_schema()
+  con <- storage$con
+
+  create_table <- function(con, table_name, fields) {
+    primary_key <- switch(
+      table_name,
+      sessions = "session_id",
+      records = "record_id",
+      stop("Unknown table: ", table_name)
+    )
+
+    columns <- paste(
+      DBI::dbQuoteIdentifier(con, fields$field),
+      fields$sqlite_type,
+      ifelse(fields$required, "NOT NULL", ""),
+      ifelse(fields$field == primary_key, "PRIMARY KEY", "")
+    )
+
+    column_sql <- paste(columns, collapse = ", ")
+
+    foreign_key <- if (table_name == "records") {
+      ", FOREIGN KEY (session_id) REFERENCES sessions(session_id)"
+    } else {
+      ""
+    }
+
+    sql <- paste0(
+      "CREATE TABLE IF NOT EXISTS ",
+      DBI::dbQuoteIdentifier(con, table_name),
+      " (",
+      column_sql,
+      foreign_key,
+      ")"
+    )
+
+    DBI::dbExecute(con, sql)
+  }
+
+  create_table(con, "sessions", schema$session)
+  create_table(con, "records", schema$record)
+
+  invisible(storage)
+}
+
+#' @exportS3Method
+list_sessions.sqlite_storage <- function(storage) {
+  sql <- "SELECT session_id, session_name, location, bander, session_notes,
+       start_at, created_at, updated_at, created_by
+FROM sessions
+ORDER BY created_at, session_id"
+
+  result <- DBI::dbGetQuery(storage$con, sql) |>
+    tibble::as_tibble()
+
+  timestamp_cols <- reference_schema()$session |>
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
+
+  convert_timestamp <- function(x) {
+    as.POSIXct(
+      x,
+      format = "%Y-%m-%dT%H:%M:%OSZ",
+      tz = "UTC"
+    )
+  }
+
+  result |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      convert_timestamp
+    ))
+}
+
+#' @exportS3Method
+upsert_session.sqlite_storage <- function(storage, session) {
+  timestamp_cols <- reference_schema()$session |>
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
+
+  session <- session |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+    ))
+
+  # excluded.* means "the value from the attempted insert"
+  sql <- "
+    INSERT INTO sessions (
+      session_id,
+      session_name,
+      location,
+      bander,
+      session_notes,
+      start_at,
+      created_at,
+      updated_at,
+      created_by
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(session_id) DO UPDATE SET
+      session_name = excluded.session_name,
+      location = excluded.location,
+      bander = excluded.bander,
+      session_notes = excluded.session_notes,
+      start_at = excluded.start_at,
+      created_at = excluded.created_at,
+      updated_at = excluded.updated_at,
+      created_by = excluded.created_by
+  "
+
+  DBI::dbExecute(
+    storage$con,
+    sql,
+    params = unname(as.list(session))
+  )
+
+  list_sessions(storage) |>
+    dplyr::filter(.data$session_id == session$session_id)
+}
+
+#' @exportS3Method
+list_records.sqlite_storage <- function(storage, session_id) {
+  sql <- "
+    SELECT
+      record_id,
+      session_id,
+      net_id,
+      captured_at,
+      retriever,
+      band_number,
+      species_code,
+      wing_chord,
+      tarsus,
+      weight,
+      notes,
+      created_at,
+      updated_at,
+      created_by
+    FROM records
+    WHERE session_id = ?
+    ORDER BY created_at, record_id
+  "
+
+  result <- DBI::dbGetQuery(
+    storage$con,
+    sql,
+    params = list(session_id)
+  ) |>
+    tibble::as_tibble()
+
+  timestamp_cols <- reference_schema()$record |>
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
+
+  convert_timestamp <- function(x) {
+    as.POSIXct(
+      x,
+      format = "%Y-%m-%dT%H:%M:%OSZ",
+      tz = "UTC"
+    )
+  }
+
+  result |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      convert_timestamp
+    ))
+}
+
+#' @exportS3Method
+upsert_record.sqlite_storage <- function(storage, record) {
+  timestamp_cols <- reference_schema()$record |>
+    dplyr::filter(.data$r_type == "POSIXct") |>
+    dplyr::pull(.data$field)
+
+  record <- record |>
+    dplyr::mutate(dplyr::across(
+      dplyr::all_of(timestamp_cols),
+      \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+    ))
+
+  # emit error if function tries to update immutable fields
+  existing <- DBI::dbGetQuery(
+    storage$con,
+    "
+    SELECT session_id, created_at, created_by
+    FROM records
+    WHERE record_id = ?
+    ",
+    params = list(record$record_id)
+  )
+
+  immutable_fields <- c("session_id", "created_at", "created_by")
+
+  if (nrow(existing) == 1L) {
+    fields_match <- purrr::map_lgl(
+      immutable_fields,
+      \(field) identical(existing[[field]], record[[field]])
+    )
+
+    if (!all(fields_match)) {
+      changed_fields <- immutable_fields[!fields_match]
+      rlang::abort(paste0(
+        "Cannot update immutable record fields: ",
+        paste(changed_fields, collapse = ", ")
+      ))
+    }
+  }
+
+  # excluded.* means "the value from the attempted insert"
+  sql <- "
+    INSERT INTO records (
+      record_id,
+      session_id,
+      net_id,
+      captured_at,
+      retriever,
+      band_number,
+      species_code,
+      wing_chord,
+      tarsus,
+      weight,
+      notes,
+      created_at,
+      updated_at,
+      created_by
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(record_id) DO UPDATE SET
+      net_id = excluded.net_id,
+      captured_at = excluded.captured_at,
+      retriever = excluded.retriever,
+      band_number = excluded.band_number,
+      species_code = excluded.species_code,
+      wing_chord = excluded.wing_chord,
+      tarsus = excluded.tarsus,
+      weight = excluded.weight,
+      notes = excluded.notes,
+      updated_at = excluded.updated_at
+  "
+
+  DBI::dbExecute(
+    storage$con,
+    sql,
+    params = unname(as.list(record))
+  )
+
+  list_records(storage, session_id = record$session_id) |>
+    dplyr::filter(.data$record_id == record$record_id)
+}
