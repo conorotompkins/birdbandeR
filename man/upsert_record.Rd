@@ -9,11 +9,11 @@ upsert_record(storage, record)
 \arguments{
 \item{storage}{A storage adapter.}
 
-\item{record}{A one-row tibble containing all record fields.}
+\item{record}{A one-row tibble containing record fields.}
 }
 \value{
 A one-row tibble containing the stored record.
 }
 \description{
-Inserts a new record or updates the record with the same \code{record_id}. \code{session_id}, \code{created_at}, and \code{created_by} are immutable.
+Inserts a new record or updates the record with the same \code{record_id}. \code{record_id}, \code{created_at}, and \code{updated_at} are generated when omitted. \code{session_id}, \code{created_at}, and \code{created_by} are immutable.
 }
