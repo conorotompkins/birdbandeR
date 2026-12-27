@@ -145,9 +145,7 @@ upsert_session.sqlite_storage <- function(storage, session) {
       bander = excluded.bander,
       session_notes = excluded.session_notes,
       start_at = excluded.start_at,
-      created_at = excluded.created_at,
-      updated_at = excluded.updated_at,
-      created_by = excluded.created_by
+      updated_at = excluded.updated_at
   "
 
   DBI::dbExecute(

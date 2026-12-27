@@ -184,7 +184,11 @@ test_that("upserting an existing session ID updates without duplication", {
   upsert_session(storage, session)
 
   updated_session <- session |>
-    dplyr::mutate(session_name = "Test change")
+    dplyr::mutate(
+      session_name = "Test change",
+      created_at = as.POSIXct("2025-01-01 00:00:00", tz = "UTC"),
+      created_by = "someone-else"
+    )
 
   upsert_session(storage, updated_session)
 
@@ -193,6 +197,8 @@ test_that("upserting an existing session ID updates without duplication", {
 
   expect_equal(nrow(result), 1)
   expect_equal(result$session_name, "Test change")
+  expect_equal(result$created_at, session$created_at)
+  expect_identical(result$created_by, session$created_by)
 })
 
 test_that("upsert_session generates a UUID and UTC timestamps", {
