@@ -11,7 +11,8 @@ Imports:
     dplyr,
     rlang,
     shiny,
-    arrow
+    arrow,
+    uuid
 Authors@R: 
     person("Conor", "Tompkins", , "conorotompkins@gmail.com", role = c("aut", "cre"))
 Description: An R Shiny app for use as a front-end for data entry and validation for bird banding operations.
@@ -20,7 +21,7 @@ URL: https://conorotompkins.github.io/birdbandeR/,
     https://github.com/conorotompkins/birdbandeR
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.2
 Suggests: 
     testthat (>= 3.0.0)
 Config/testthat/edition: 3

@@ -8,3 +8,4 @@
 - Always do work on a feature/fix branch, never on main
 - When you make commit/PR messages, make them very terse and succinct
 - Work on one issue per branch. Call out when a branch is going beyond the issue.
+- Suggest very concise commit messages and PR titles/descriptions when we have completed a logical chunk of work.

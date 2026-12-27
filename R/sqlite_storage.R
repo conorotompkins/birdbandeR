@@ -100,11 +100,26 @@ ORDER BY created_at, session_id"
 
 #' @exportS3Method
 upsert_session.sqlite_storage <- function(storage, session) {
+  if (!"session_id" %in% names(session)) {
+    session$session_id <- uuid::UUIDgenerate()
+  }
+
+  now <- Sys.time()
+
+  if (!"created_at" %in% names(session)) {
+    session$created_at <- now
+  }
+
+  if (!"updated_at" %in% names(session)) {
+    session$updated_at <- now
+  }
+
   timestamp_cols <- reference_schema()$session |>
     dplyr::filter(.data$r_type == "POSIXct") |>
     dplyr::pull(.data$field)
 
   session <- session |>
+    dplyr::select(dplyr::all_of(reference_schema()$session$field)) |>
     dplyr::mutate(dplyr::across(
       dplyr::all_of(timestamp_cols),
       \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
@@ -130,9 +145,7 @@ upsert_session.sqlite_storage <- function(storage, session) {
       bander = excluded.bander,
       session_notes = excluded.session_notes,
       start_at = excluded.start_at,
-      created_at = excluded.created_at,
-      updated_at = excluded.updated_at,
-      created_by = excluded.created_by
+      updated_at = excluded.updated_at
   "
 
   DBI::dbExecute(
@@ -196,11 +209,25 @@ list_records.sqlite_storage <- function(storage, session_id) {
 
 #' @exportS3Method
 upsert_record.sqlite_storage <- function(storage, record) {
+  if (!"record_id" %in% names(record)) {
+    record$record_id <- uuid::UUIDgenerate()
+  }
+
+  now <- Sys.time()
+
+  if (!"created_at" %in% names(record)) {
+    record$created_at <- now
+  }
+
+  if (!"updated_at" %in% names(record)) {
+    record$updated_at <- now
+  }
   timestamp_cols <- reference_schema()$record |>
     dplyr::filter(.data$r_type == "POSIXct") |>
     dplyr::pull(.data$field)
 
   record <- record |>
+    dplyr::select(dplyr::all_of(reference_schema()$record$field)) |>
     dplyr::mutate(dplyr::across(
       dplyr::all_of(timestamp_cols),
       \(x) format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")

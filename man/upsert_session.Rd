@@ -9,11 +9,11 @@ upsert_session(storage, session)
 \arguments{
 \item{storage}{A storage adapter.}
 
-\item{session}{A one-row tibble containing all session fields.}
+\item{session}{A one-row tibble containing session fields.}
 }
 \value{
 A one-row tibble containing the stored session.
 }
 \description{
-Inserts a new session or updates the session with the same \code{session_id}.
+Inserts a new session or updates the session with the same \code{session_id}. \code{session_id}, \code{created_at}, and \code{updated_at} are generated when omitted. \code{created_at} and \code{created_by} are preserved when updating an existing session.
 }

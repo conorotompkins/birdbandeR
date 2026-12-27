@@ -4,7 +4,7 @@
 # Returns a tibble with zero or more rows.
 
 # upsert_session(storage, session)
-# Accepts a one-row tibble containing all session fields.
+# Accepts a one-row tibble containing session fields.
 # Inserts a new session_id or updates the existing row.
 # Returns the stored session as a one-row tibble.
 
@@ -23,10 +23,10 @@ list_sessions <- function(storage) {
 
 #' Insert or update a banding session
 #'
-#' Inserts a new session or updates the session with the same `session_id`.
+#' Inserts a new session or updates the session with the same `session_id`. `session_id`, `created_at`, and `updated_at` are generated when omitted. `created_at` and `created_by` are preserved when updating an existing session.
 #'
 #' @param storage A storage adapter.
-#' @param session A one-row tibble containing all session fields.
+#' @param session A one-row tibble containing session fields.
 #'
 #' @return A one-row tibble containing the stored session.
 #' @export
@@ -48,10 +48,10 @@ list_records <- function(storage, session_id) {
 
 #' Insert or update a banding record
 #'
-#' Inserts a new record or updates the record with the same `record_id`. `session_id`, `created_at`, and `created_by` are immutable.
+#' Inserts a new record or updates the record with the same `record_id`. `record_id`, `created_at`, and `updated_at` are generated when omitted. `session_id`, `created_at`, and `created_by` are immutable.
 #'
 #' @param storage A storage adapter.
-#' @param record A one-row tibble containing all record fields.
+#' @param record A one-row tibble containing record fields.
 #'
 #' @return A one-row tibble containing the stored record.
 #' @export
