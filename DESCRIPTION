@@ -6,6 +6,7 @@ Depends:
 Imports:
     DBI,
     RSQLite,
+    bslib,
     tibble,
     purrr,
     dplyr,

@@ -24,45 +24,49 @@ if (length(sqlite_path) != 1L || is.na(sqlite_path) || !nzchar(sqlite_path)) {
 }
 
 dir.create(dirname(sqlite_path), recursive = TRUE, showWarnings = FALSE)
-storage <- birdbandeR::sqlite_storage(sqlite_path)
-birdbandeR::create_sqlite_schema(storage)
 
-shiny::onStop(function() {
-  if (DBI::dbIsValid(storage$con)) {
-    DBI::dbDisconnect(storage$con)
-  }
-})
-
-ui <- shiny::fluidPage(
-  shiny::titlePanel("Fledgling"),
-  shiny::p(paste("Local user:", created_by)),
-  shiny::wellPanel(
+ui <- bslib::page_sidebar(
+  title = "Fledgling",
+  fillable = FALSE,
+  sidebar = bslib::sidebar(
+    shiny::p(paste("Local user:", created_by)),
     shiny::h4("Create session"),
-    birdbandeR::session_ui("session")
+    birdbandeR::session_ui("session"),
+    shiny::hr(),
+    shiny::selectInput(
+      "active_session",
+      "Active session",
+      choices = NULL
+    )
   ),
-  shiny::h4("Saved sessions"),
-  shiny::selectInput(
-    "active_session",
-    "Active session",
-    choices = NULL
+  bslib::card(
+    bslib::card_header("Session details"),
+    shiny::tableOutput("selected_session")
   ),
-  shiny::tableOutput("selected_session"),
-  shiny::hr(),
-  shiny::fluidRow(
-    shiny::column(
-      width = 4,
-      shiny::h4("Enter record"),
+  bslib::layout_columns(
+    col_widths = c(4, 8),
+    bslib::card(
+      bslib::card_header("Enter record"),
       birdbandeR::record_entry_ui("record_entry")
     ),
-    shiny::column(
-      width = 8,
-      shiny::h4("Saved records"),
+    bslib::card(
+      bslib::card_header("Saved records"),
       birdbandeR::record_list_ui("record_list")
     )
   )
 )
 
 server <- function(input, output, session) {
+  session$userData$storage <- birdbandeR::sqlite_storage(sqlite_path)
+  storage <- session$userData$storage
+  birdbandeR::create_sqlite_schema(storage)
+
+  shiny::onSessionEnded(function() {
+    if (DBI::dbIsValid(storage$con)) {
+      DBI::dbDisconnect(storage$con)
+    }
+  })
+
   active_session <- shiny::reactiveVal(NULL)
 
   saved_session <- birdbandeR::session_server(
