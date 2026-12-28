@@ -5,6 +5,23 @@ A repo for maintaining a front-end data entry and validation system for bird ban
 
 See [design/architecture.md](design/architecture.md) for the system architecture, constraints, and open decisions.
 
+## Fledgling local example app
+
+Fledgling assembles the session, record-entry, and record-list modules into a small local app backed by SQLite. It requires no login, external service, or runtime internet access.
+
+After installing the package, launch it with:
+
+```r
+Sys.setenv(FLEDGLING_USER = "Your name")
+shiny::runApp(system.file("fledgling", package = "birdbandeR"))
+```
+
+`FLEDGLING_USER` sets the local identity stored in `created_by`; it defaults to the system username. Data is stored in `fledgling.sqlite` under `tools::R_user_dir("birdbandeR", "data")`. To use a different database, set `FLEDGLING_SQLITE_PATH` to its full path before launching.
+
+Create a session, enter and save a record, and use the saved-session selector to review the data. After stopping and relaunching the app, select the session again to read back its metadata and records.
+
+Fledgling currently covers only the minimal local workflow. Media, recaptures, net management, sync, Postgres, and authentication are outside this example's current scope.
+
 ## Workflow:
 
 ### Define Banding Operation

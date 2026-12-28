@@ -50,7 +50,7 @@ rsconnect/
 .Rproj.user
 
 # posit
-.posit/assistant/settings.json
+.posit/assistant/*
 
 #test data
 test_data/

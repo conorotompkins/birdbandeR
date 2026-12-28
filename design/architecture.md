@@ -37,10 +37,10 @@ flowchart LR
 
 ### Current state
 
-- Sessions and banding records are written as Parquet files under `test_data/` (`server.R`).
-- Tables are read back with `arrow::open_dataset()` inside `reactiveFileReader()`, polling every second (`R/fetch_from_storage.R`).
-- `ui.R` and `server.R` are app scripts at the repo root, not exported package functions.
-- The filesystem is the only storage. There is no database, authentication, or sync.
+- `inst/fledgling/app.R` assembles the session, record-entry, and record-list modules into a local example app backed by SQLite.
+- Fledgling reads the local user and SQLite path from launch configuration, creates the reference schema, and persists sessions and records across app restarts without external services.
+- The legacy root `ui.R` and `server.R` prototype still writes Parquet files under `test_data/` and reads them with `arrow::open_dataset()` inside `reactiveFileReader()` (`R/fetch_from_storage.R`).
+- The package exports the storage interface, SQLite adapter, reference schema, and Shiny modules used by Fledgling. Authentication, sync, and media are not implemented.
 
 ---
 
