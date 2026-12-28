@@ -12,6 +12,7 @@ Imports:
     rlang,
     shiny,
     arrow,
+    reactable,
     uuid
 Authors@R: 
     person("Conor", "Tompkins", , "conorotompkins@gmail.com", role = c("aut", "cre"))
