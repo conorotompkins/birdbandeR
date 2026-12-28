@@ -1,5 +1,7 @@
 # birdbandeR (development version)
 
+* Added the local Fledgling example app, with configurable user and SQLite persistence across app restarts (#62).
+
 * Added `create_sqlite_schema()` to create the reference `sessions` and `records` tables (#59).
 * Added `list_sessions()` to read sessions in deterministic order (#59).
 * Added `reference_schema()` to declare session and record fields, types, labels, and required status (#58).
