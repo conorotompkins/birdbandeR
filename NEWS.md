@@ -1,4 +1,4 @@
-# birdbandeR (development version)
+# birdbandeR 0.1.0
 
 * Added the local Fledgling example app, with configurable user and SQLite persistence across app restarts (#62).
 
