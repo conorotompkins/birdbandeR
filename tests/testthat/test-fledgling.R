@@ -34,6 +34,11 @@ expect_saved_fledgling_data <- function(app, session_id) {
   expect_match(record_text, "tester", fixed = TRUE)
 }
 
+fledgling_app <- function() {
+  library(birdbandeR)
+  shiny::shinyAppDir(system.file("fledgling", package = "birdbandeR"))
+}
+
 test_that("Fledgling reads a saved session and record after restart", {
   testthat::skip_on_cran()
   testthat::skip_if_not_installed("shinytest2")
@@ -56,7 +61,7 @@ test_that("Fledgling reads a saved session and record after restart", {
   on.exit(if (!is.null(app)) try(app$stop(), silent = TRUE), add = TRUE)
 
   app <- shinytest2::AppDriver$new(
-    app_dir = system.file("fledgling", package = "birdbandeR"),
+    app_dir = fledgling_app,
     name = "fledgling-before-restart",
     height = 900,
     width = 1200,
@@ -92,7 +97,7 @@ test_that("Fledgling reads a saved session and record after restart", {
   app <- NULL
 
   app <- shinytest2::AppDriver$new(
-    app_dir = system.file("fledgling", package = "birdbandeR"),
+    app_dir = fledgling_app,
     name = "fledgling-after-restart",
     height = 900,
     width = 1200,
