@@ -38,8 +38,8 @@ session_ui <- function(id) {
 #'   session.
 #'
 #' @return A list containing `last_saved_session`, a reactive one-row session tibble
-#'   or `NULL`, and `new_session`, a reactive integer event that increments when
-#'   the user requests a new session.
+#'   or `NULL`, and `session_init_counter`, a reactive integer event that increments
+#'   when the user requests a new session.
 #' @export
 session_server <- function(id, storage, selected_session, created_by) {
   if (

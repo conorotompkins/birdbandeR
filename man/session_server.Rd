@@ -19,8 +19,8 @@ session.}
 }
 \value{
 A list containing \code{last_saved_session}, a reactive one-row session tibble
-or \code{NULL}, and \code{session_init_counter}, a reactive integer event that increments when
-the user requests a new session.
+or \code{NULL}, and \code{session_init_counter}, a reactive integer event that increments
+when the user requests a new session.
 }
 \description{
 Populates the form from the selected persisted session and saves creations,
