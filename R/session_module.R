@@ -37,7 +37,7 @@ session_ui <- function(id) {
 #' @param created_by A non-empty string identifying the user creating the
 #'   session.
 #'
-#' @return A list containing `saved_session`, a reactive one-row session tibble
+#' @return A list containing `last_saved_session`, a reactive one-row session tibble
 #'   or `NULL`, and `new_session`, a reactive integer event that increments when
 #'   the user requests a new session.
 #' @export
@@ -52,8 +52,8 @@ session_server <- function(id, storage, selected_session, created_by) {
   }
 
   shiny::moduleServer(id, function(input, output, session) {
-    saved_session <- shiny::reactiveVal(NULL)
-    new_session_event <- shiny::reactiveVal(0L)
+    last_saved_session <- shiny::reactiveVal(NULL)
+    session_init_counter <- shiny::reactiveVal(0L)
     current_session <- shiny::reactiveVal(NULL)
 
     reset_form <- function() {
@@ -95,7 +95,7 @@ session_server <- function(id, storage, selected_session, created_by) {
     store_session <- function(session_data) {
       stored_session <- upsert_session(storage, session_data)
       current_session(stored_session)
-      saved_session(stored_session)
+      last_saved_session(stored_session)
     }
 
     shiny::observeEvent(
@@ -140,7 +140,7 @@ session_server <- function(id, storage, selected_session, created_by) {
     shiny::observeEvent(input$new_session, {
       current_session(NULL)
       reset_form()
-      new_session_event(new_session_event() + 1L)
+      session_init_counter(session_init_counter() + 1L)
     })
 
     shiny::observeEvent(input$create_session, {
@@ -206,8 +206,8 @@ session_server <- function(id, storage, selected_session, created_by) {
     })
 
     list(
-      saved_session = shiny::reactive(saved_session()),
-      new_session = shiny::reactive(new_session_event())
+      last_saved_session = shiny::reactive(last_saved_session()),
+      session_init_counter = shiny::reactive(session_init_counter())
     )
   })
 }

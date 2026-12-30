@@ -68,8 +68,8 @@ test_that("session server saves and returns a new session", {
     ),
     {
       returned <- session$getReturned()
-      expect_null(returned$saved_session())
-      expect_identical(returned$new_session(), 0L)
+      expect_null(returned$last_saved_session())
+      expect_identical(returned$session_init_counter(), 0L)
       expect_equal(output$mode, "Create a new session.")
 
       session$setInputs(
@@ -97,7 +97,7 @@ test_that("session server saves and returns a new session", {
         as.POSIXct(NA_character_, tz = "UTC")
       )
       expect_equal(stored_session$created_by, "tester")
-      expect_equal(returned$saved_session(), stored_session)
+      expect_equal(returned$last_saved_session(), stored_session)
       expect_equal(output$mode, "Edit the selected session.")
     }
   )
@@ -119,7 +119,7 @@ test_that("session server requires all required inputs", {
       session$setInputs(create_session = 1)
 
       expect_equal(nrow(list_sessions(storage)), 0L)
-      expect_null(session$getReturned()$saved_session())
+      expect_null(session$getReturned()$last_saved_session())
     }
   )
 })
@@ -148,7 +148,7 @@ test_that("selection enters edit mode and new session resets without writes", {
       session$setInputs(new_session = 1)
 
       expect_equal(output$mode, "Create a new session.")
-      expect_identical(session$getReturned()$new_session(), 1L)
+      expect_identical(session$getReturned()$session_init_counter(), 1L)
       expect_equal(nrow(list_sessions(storage)), 1L)
     }
   )
@@ -196,7 +196,7 @@ test_that("editing updates the same session and preserves creation metadata", {
       expect_identical(edited_session$created_at, stored_session$created_at)
       expect_identical(edited_session$created_by, stored_session$created_by)
       expect_identical(edited_session$end_at, stored_session$end_at)
-      expect_equal(session$getReturned()$saved_session(), edited_session)
+      expect_equal(session$getReturned()$last_saved_session(), edited_session)
     }
   )
 })
@@ -242,7 +242,7 @@ test_that("ending stores current UTC and preserves the session records", {
         list_records(storage, stored_session$session_id),
         stored_record
       )
-      expect_equal(session$getReturned()$saved_session(), ended_session)
+      expect_equal(session$getReturned()$last_saved_session(), ended_session)
       expect_equal(output$mode, "Edit the selected session (ended).")
     }
   )
@@ -303,7 +303,7 @@ test_that("switching selection saves to the newly selected UUID", {
       expect_identical(second_after$created_at, second_session$created_at)
       expect_identical(second_after$created_by, second_session$created_by)
       expect_identical(
-        session$getReturned()$saved_session()$session_id,
+        session$getReturned()$last_saved_session()$session_id,
         "session-2"
       )
     }
