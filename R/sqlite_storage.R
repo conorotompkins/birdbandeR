@@ -139,7 +139,7 @@ check_schema.sqlite_storage <- function(storage, config = reference_schema()) {
 #' @exportS3Method
 list_sessions.sqlite_storage <- function(storage) {
   sql <- "SELECT session_id, session_name, location, bander, session_notes,
-       start_at, created_at, updated_at, created_by
+       start_at, end_at, created_at, updated_at, created_by
 FROM sessions
 ORDER BY created_at, session_id"
 
@@ -173,6 +173,10 @@ upsert_session.sqlite_storage <- function(storage, session) {
 
   now <- Sys.time()
 
+  if (!"end_at" %in% names(session)) {
+    session$end_at <- as.POSIXct(NA_character_, tz = "UTC")
+  }
+
   if (!"created_at" %in% names(session)) {
     session$created_at <- now
   }
@@ -201,17 +205,19 @@ upsert_session.sqlite_storage <- function(storage, session) {
       bander,
       session_notes,
       start_at,
+      end_at,
       created_at,
       updated_at,
       created_by
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(session_id) DO UPDATE SET
       session_name = excluded.session_name,
       location = excluded.location,
       bander = excluded.bander,
       session_notes = excluded.session_notes,
       start_at = excluded.start_at,
+      end_at = excluded.end_at,
       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
   "
 

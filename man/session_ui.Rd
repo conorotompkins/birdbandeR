@@ -10,7 +10,7 @@ session_ui(id)
 \item{id}{A module ID.}
 }
 \value{
-A Shiny tag list containing the session creation form.
+A Shiny tag list containing the session form and lifecycle controls.
 }
 \description{
 Create the session module UI

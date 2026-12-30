@@ -2,22 +2,28 @@
 % Please edit documentation in R/session_module.R
 \name{session_server}
 \alias{session_server}
-\title{Create a banding session}
+\title{Manage a banding session}
 \usage{
-session_server(id, storage, created_by)
+session_server(id, storage, selected_session, created_by)
 }
 \arguments{
 \item{id}{A module ID.}
 
 \item{storage}{A storage adapter.}
 
+\item{selected_session}{A reactive containing a one-row session tibble, an
+empty session tibble, or \code{NULL} when creating a new session.}
+
 \item{created_by}{A non-empty string identifying the user creating the
 session.}
 }
 \value{
-A reactive containing a one-row session tibble or \code{NULL}.
+A list containing \code{last_saved_session}, a reactive one-row session tibble
+or \code{NULL}, and \code{session_init_counter}, a reactive integer event that increments
+when the user requests a new session.
 }
 \description{
-Saves a session through the supplied storage adapter. The returned reactive
-contains the stored session after creation, or \code{NULL} before creation.
+Populates the form from the selected persisted session and saves creations,
+edits, and ending timestamps through the supplied storage adapter. The host
+owns session selection and navigation.
 }

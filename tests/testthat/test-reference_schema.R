@@ -10,6 +10,7 @@ test_that("reference_schema returns the correct session fields", {
       "bander",
       "session_notes",
       "start_at",
+      "end_at",
       "created_at",
       "updated_at",
       "created_by"
@@ -47,6 +48,7 @@ test_that("R/SQLite type mappings are correct", {
       "character", # bander
       "character", # session_notes
       "POSIXct", # start_at
+      "POSIXct", # end_at
       "POSIXct", # created_at
       "POSIXct", # updated_at
       "character" # created_by
@@ -62,6 +64,7 @@ test_that("R/SQLite type mappings are correct", {
       "TEXT", # bander
       "TEXT", # session_notes
       "TEXT", # start_at
+      "TEXT", # end_at
       "TEXT", # created_at
       "TEXT", # updated_at
       "TEXT" # created_by
@@ -119,6 +122,7 @@ test_that("schema required field statuses are correct", {
       TRUE, # bander
       FALSE, # session_notes
       TRUE, # start_at
+      FALSE, # end_at
       TRUE, # created_at
       TRUE, # updated_at
       TRUE # created_by
@@ -152,11 +156,11 @@ test_that("field names are unique within each table", {
   expect_equal(anyDuplicated(reference_schema()$record$field), 0L)
 })
 
-test_that("UUIDs and timestamps are required", {
+test_that("UUIDs and timestamps other than end_at are required", {
   expect_equal(
     reference_schema()$session |>
       filter(
-        (r_type == "POSIXct" | field == "session_id"),
+        ((r_type == "POSIXct" & field != "end_at") | field == "session_id"),
         required == FALSE
       ) |>
       nrow(),
