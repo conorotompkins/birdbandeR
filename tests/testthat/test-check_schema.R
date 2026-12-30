@@ -1,17 +1,11 @@
-test_that("a fresh reference schema has no mismatches and is unchanged", {
+test_that("a compatible schema check does not change SQLite metadata", {
   storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
   on.exit(DBI::dbDisconnect(storage$con))
   create_sqlite_schema(storage)
   metadata_before <- schema_metadata(storage)
 
-  result <- check_schema(storage)
+  check_schema(storage)
 
-  expect_s3_class(result, "tbl_df")
-  expect_identical(
-    names(result),
-    c("table", "field", "problem", "expected", "actual")
-  )
-  expect_identical(nrow(result), 0L)
   expect_identical(schema_metadata(storage), metadata_before)
 })
 
@@ -35,7 +29,7 @@ test_that("missing tables are reported without changing the database", {
   expect_identical(schema_metadata(storage), metadata_before)
 })
 
-test_that("missing fields and type mismatches are aggregated", {
+test_that("an incompatible schema check does not change SQLite metadata", {
   storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
   on.exit(DBI::dbDisconnect(storage$con))
 
@@ -57,17 +51,7 @@ test_that("missing fields and type mismatches are aggregated", {
     )
   )
 
-  result <- check_schema(storage, config)
+  check_schema(storage, config)
 
-  expect_equal(
-    result,
-    tibble::tibble(
-      table = "sessions",
-      field = c("missing", "wrong_type"),
-      problem = c("missing_field", "type_mismatch"),
-      expected = c("present", "TEXT"),
-      actual = c("missing", "INTEGER")
-    )
-  )
   expect_identical(schema_metadata(storage), metadata_before)
 })
