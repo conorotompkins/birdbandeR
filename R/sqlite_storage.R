@@ -212,7 +212,7 @@ upsert_session.sqlite_storage <- function(storage, session) {
       bander = excluded.bander,
       session_notes = excluded.session_notes,
       start_at = excluded.start_at,
-      updated_at = excluded.updated_at
+      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
   "
 
   DBI::dbExecute(
@@ -357,7 +357,7 @@ upsert_record.sqlite_storage <- function(storage, record) {
       tarsus = excluded.tarsus,
       weight = excluded.weight,
       notes = excluded.notes,
-      updated_at = excluded.updated_at
+      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
   "
 
   DBI::dbExecute(
