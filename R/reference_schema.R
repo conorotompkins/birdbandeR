@@ -16,6 +16,7 @@ reference_schema <- function() {
         "bander",
         "session_notes",
         "start_at",
+        "end_at",
         "created_at",
         "updated_at",
         "created_by"
@@ -27,6 +28,7 @@ reference_schema <- function() {
         "Bander",
         "Session notes",
         "Started at",
+        "Ended at",
         "Created at",
         "Updated at",
         "Created by"
@@ -38,6 +40,7 @@ reference_schema <- function() {
         "character", # bander
         "character", # session_notes
         "POSIXct", # start_at
+        "POSIXct", # end_at
         "POSIXct", # created_at
         "POSIXct", # updated_at
         "character" # created_by
@@ -49,6 +52,7 @@ reference_schema <- function() {
         "TEXT", # bander
         "TEXT", # session_notes
         "TEXT", # start_at
+        "TEXT", # end_at
         "TEXT", # created_at
         "TEXT", # updated_at
         "TEXT" # created_by
@@ -60,6 +64,7 @@ reference_schema <- function() {
         TRUE, # bander
         FALSE, # session_notes
         TRUE, # start_at
+        FALSE, # end_at
         TRUE, # created_at
         TRUE, # updated_at
         TRUE # created_by

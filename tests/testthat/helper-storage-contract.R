@@ -27,6 +27,7 @@ test_storage_contract <- function(fresh_adapter, cleanup, schema) {
       bander = "Test bander",
       session_notes = "Test session notes",
       start_at = as.POSIXct("2024-01-01 08:00:00", tz = "UTC"),
+      end_at = as.POSIXct("2024-01-01 09:00:00", tz = "UTC"),
       created_at = as.POSIXct("2024-01-01 07:50:00", tz = "UTC"),
       updated_at = created_at,
       created_by = "tester"
@@ -89,7 +90,10 @@ test_storage_contract <- function(fresh_adapter, cleanup, schema) {
     on.exit(cleanup(storage), add = TRUE)
 
     session <- new_session() |>
-      dplyr::mutate(session_notes = NA_character_)
+      dplyr::mutate(
+        session_notes = NA_character_,
+        end_at = as.POSIXct(NA_character_, tz = "UTC")
+      )
     stored_session <- upsert_session(storage, session)
 
     record <- new_record(session_id = stored_session$session_id) |>
@@ -112,7 +116,7 @@ test_storage_contract <- function(fresh_adapter, cleanup, schema) {
     on.exit(cleanup(storage), add = TRUE)
 
     session <- new_session() |>
-      dplyr::select(-session_id, -created_at, -updated_at)
+      dplyr::select(-session_id, -end_at, -created_at, -updated_at)
     stored_session <- upsert_session(storage, session)
 
     record <- new_record(session_id = stored_session$session_id) |>
@@ -123,6 +127,10 @@ test_storage_contract <- function(fresh_adapter, cleanup, schema) {
 
     expect_match(stored_session$session_id, uuid_pattern)
     expect_match(stored_record$record_id, uuid_pattern)
+    expect_identical(
+      stored_session$end_at,
+      as.POSIXct(NA_character_, tz = "UTC")
+    )
 
     purrr::walk(
       list(
@@ -147,6 +155,7 @@ test_storage_contract <- function(fresh_adapter, cleanup, schema) {
     correction <- stored_session |>
       dplyr::mutate(
         session_name = "Corrected session",
+        end_at = as.POSIXct("2024-01-01 10:00:00", tz = "UTC"),
         created_at = as.POSIXct("2025-01-01 00:00:00", tz = "UTC"),
         created_by = "someone-else"
       )
@@ -157,6 +166,7 @@ test_storage_contract <- function(fresh_adapter, cleanup, schema) {
 
     expect_identical(nrow(sessions), 1L)
     expect_identical(sessions$session_name, "Corrected session")
+    expect_identical(sessions$end_at, correction$end_at)
     expect_identical(sessions$created_at, stored_session$created_at)
     expect_identical(sessions$created_by, stored_session$created_by)
     expect_gt(corrected_session$updated_at, stored_session$updated_at)
