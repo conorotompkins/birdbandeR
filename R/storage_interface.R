@@ -8,6 +8,23 @@
 # Inserts a new session_id or updates the existing row.
 # Returns the stored session as a one-row tibble.
 
+#' Check storage schema compatibility
+#'
+#' Compares the configured `sessions` and `records` tables with storage without
+#' modifying the backend. All mismatches are returned together.
+#'
+#' @param storage A storage adapter.
+#' @param config A schema definition, defaulting to [reference_schema()].
+#'
+#' @return A tibble with one row per mismatch and columns `table`, `field`,
+#'   `problem`, `expected`, and `actual`. Problems are `missing_table`,
+#'   `missing_field`, or `type_mismatch`. The `field` is `NA` for a missing
+#'   table. A compatible schema returns a zero-row tibble with the same columns.
+#' @export
+check_schema <- function(storage, config = reference_schema()) {
+  UseMethod("check_schema")
+}
+
 #' List banding sessions
 #'
 #' Returns all stored sessions in deterministic order by creation time and
