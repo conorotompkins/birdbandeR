@@ -1,13 +1,3 @@
-schema_metadata <- function(storage) {
-  DBI::dbGetQuery(
-    storage$con,
-    "SELECT type, name, tbl_name, sql
-     FROM sqlite_master
-     WHERE name NOT LIKE 'sqlite_%'
-     ORDER BY name"
-  )
-}
-
 test_that("a fresh reference schema has no mismatches and is unchanged", {
   storage <- sqlite_storage(tempfile(fileext = ".sqlite"))
   on.exit(DBI::dbDisconnect(storage$con))

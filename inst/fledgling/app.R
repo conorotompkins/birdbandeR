@@ -57,9 +57,8 @@ ui <- bslib::page_sidebar(
 )
 
 server <- function(input, output, session) {
-  session$userData$storage <- birdbandeR::sqlite_storage(sqlite_path)
+  session$userData$storage <- birdbandeR:::open_fledgling_storage(sqlite_path)
   storage <- session$userData$storage
-  birdbandeR::create_sqlite_schema(storage)
 
   shiny::onSessionEnded(function() {
     if (DBI::dbIsValid(storage$con)) {
