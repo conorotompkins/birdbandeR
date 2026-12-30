@@ -70,6 +70,73 @@ create_sqlite_schema <- function(storage) {
 }
 
 #' @exportS3Method
+check_schema.sqlite_storage <- function(storage, config = reference_schema()) {
+  empty_mismatches <- tibble::tibble(
+    table = character(),
+    field = character(),
+    problem = character(),
+    expected = character(),
+    actual = character()
+  )
+
+  tables <- list(
+    sessions = config$session,
+    records = config$record
+  )
+  existing_tables <- DBI::dbListTables(storage$con)
+
+  purrr::imap_dfr(tables, function(fields, table_name) {
+    if (!table_name %in% existing_tables) {
+      return(tibble::tibble(
+        table = table_name,
+        field = NA_character_,
+        problem = "missing_table",
+        expected = "present",
+        actual = "missing"
+      ))
+    }
+
+    table_info <- DBI::dbGetQuery(
+      storage$con,
+      paste0(
+        "PRAGMA table_info(",
+        DBI::dbQuoteIdentifier(storage$con, table_name),
+        ")"
+      )
+    )
+    actual_types <- stats::setNames(table_info$type, table_info$name)
+
+    purrr::pmap_dfr(
+      list(field = fields$field, expected_type = fields$sqlite_type),
+      function(field, expected_type) {
+        if (!field %in% names(actual_types)) {
+          return(tibble::tibble(
+            table = table_name,
+            field = field,
+            problem = "missing_field",
+            expected = "present",
+            actual = "missing"
+          ))
+        }
+
+        actual_type <- unname(actual_types[[field]])
+        if (identical(toupper(actual_type), toupper(expected_type))) {
+          return(empty_mismatches)
+        }
+
+        tibble::tibble(
+          table = table_name,
+          field = field,
+          problem = "type_mismatch",
+          expected = expected_type,
+          actual = actual_type
+        )
+      }
+    )
+  })
+}
+
+#' @exportS3Method
 list_sessions.sqlite_storage <- function(storage) {
   sql <- "SELECT session_id, session_name, location, bander, session_notes,
        start_at, created_at, updated_at, created_by
